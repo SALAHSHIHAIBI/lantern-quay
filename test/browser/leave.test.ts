@@ -7,7 +7,7 @@ import { open } from './table.ts';
 
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
 let b: Browser, t: Awaited<ReturnType<typeof open>>;
-before(async () => { t = await open('dist-test/public', version, { think: 20, away: 1500 }); b = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? 'msedge', args: ['--enable-gpu', '--ignore-gpu-blocklist'] }); });
+before(async () => { t = await open('dist-test/public', version, { think: 20, away: 1500, left: 800 }); b = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? 'msedge', args: ['--enable-gpu', '--ignore-gpu-blocklist'] }); });
 after(async () => { await b?.close(); await t?.close(); });
 const moves = (p: Page) => p.evaluate('window.game.state()?.moves ?? -1') as Promise<number>;
 const until = async (what: string, ms: number, ok: () => Promise<boolean>) => { const end = Date.now() + ms; while (!(await ok())) { if (Date.now() > end) assert.fail(`${what} (waited ${ms} ms)`); await new Promise(r => setTimeout(r, 60)); } };
@@ -48,7 +48,7 @@ test('the graphics chip is taken away and given back', async () => {
 test('the only player is away: the screen says how to come back, and another phone can take the seat', async () => {
   const g = await table('LVBJ'), tv = await g.screen(), ph = await g.phone(); await ph.waitForSelector('#panel .body .main'); await ph.close();
   await tv.waitForSelector('#away:not([hidden]) svg', { timeout: 5000 }); assert.match(await tv.locator('#away').innerText(), /Ann/);
-  const c = await b.newContext({ viewport: { width: 390, height: 844 } }), p = await c.newPage(); await p.goto(`${t.url}/join/${g.code}`); await p.fill('#name', 'Ann'); await p.click('#join button'); await press(p);
+  const c = await b.newContext({ viewport: { width: 390, height: 844 } }), p = await c.newPage(); await p.goto(`${t.url}/join/${g.code}`); await p.fill('#name', 'Ann'); await p.click('#join form button'); await tv.click('#knocks [data-admit]'); await press(p);
   await until('the game goes on', 9000, async () => (await moves(tv)) > 0); assert.ok(await tv.locator('#away').isHidden()); await c.close(); await g.end();
 });
 test('a phone that opens the plain address goes back to its seat', async () => {

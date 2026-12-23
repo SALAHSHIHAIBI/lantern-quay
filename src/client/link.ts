@@ -1,13 +1,41 @@
 // The line to the server. It reconnects by itself, and sends a command again until the server confirms it.
-import type { ToClient, ToServer } from '../table/protocol.ts';
+import type { ErrorCode, MyGame, ToClient, ToServer } from '../table/protocol.ts';
 import type { Command } from '../table/table.ts';
 
 export const store = {
   get(k: string) { try { return localStorage.getItem('di-' + k) ?? ''; } catch { return ''; } },
   set(k: string, v: string) { try { if (v) localStorage.setItem('di-' + k, v); else localStorage.removeItem('di-' + k); } catch { /* private mode */ } },
 };
-/** The table this phone last sat at, so that opening the plain address is enough to come back. */
-export function lastTable(): string { try { return store.get('code') || (Object.keys(localStorage).find(k => /^di-seat-[A-Z]{4}$/.test(k))?.slice(8) ?? ''); } catch { return ''; } }
+/** The table this phone last sat at, so that opening the plain address is enough to come back. '-' means the player left it on purpose. */
+export function lastTable(): string { const c = store.get('code'); if (c) return c === '-' ? '' : c; return myKeys().find(k => !k.host)?.code ?? ''; }
+/** Every table this browser has a key for: the ones it opened and the seats it took. */
+export function myKeys(): { code: string; secret: string; host: boolean }[] {
+  try { return Object.keys(localStorage).flatMap(k => { const m = /^di-(seat|host)-([A-Z]{4})$/.exec(k); return m && localStorage.getItem(k) ? [{ code: m[2], secret: localStorage.getItem(k)!, host: m[1] === 'host' }] : []; }); } catch { return []; }
+}
+/** One question to the server, on a line of its own. */
+function once<K extends ToClient['m']>(ask: ToServer, k: K): Promise<Extract<ToClient, { m: K }> | { m: 'error'; code: ErrorCode }> {
+  return new Promise(done => {
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`), end = (x: Parameters<typeof done>[0]) => { clearTimeout(late); done(x); ws.close(); }, late = setTimeout(() => end({ m: 'error', code: 'bad-message' }), 10000);
+    ws.onopen = () => ws.send(JSON.stringify(ask)); ws.onerror = () => end({ m: 'error', code: 'bad-message' });
+    ws.onmessage = e => { const m = JSON.parse(e.data) as ToClient; if (m.m === 'error' || m.m === k) end(m as Extract<ToClient, { m: K }>); };
+  });
+}
+/** Keeps a key in this browser, and gives back the page that uses it. */
+export function keep(code: string, host: boolean, secret: string, onPhone: boolean, name = ''): string {
+  if (name) store.set('name', name);
+  if (host) { store.set(`host-${code}`, secret); store.set('table', JSON.stringify({ code, key: secret })); return onPhone ? '/?screen' : '/'; }
+  store.set(`seat-${code}`, secret); store.set('code', code); return `${onPhone ? '/join' : '/play'}/${code}`;
+}
+/** Asks what a short code from another device stands for. Gives back the page to open, or the reason it did not work. */
+export async function redeem(pass: string, onPhone: boolean): Promise<{ to: string } | { error: ErrorCode }> {
+  const m = await once({ m: 'use', pass }, 'pass'); return m.m === 'error' ? { error: m.code } : { to: keep(m.code, m.screen, m.secret, onPhone, m.name) };
+}
+/** The tables this browser can go back to. Keys that no longer open anything are dropped. */
+export async function myGames(): Promise<MyGame[]> {
+  const keys = myKeys().slice(0, 12); if (!keys.length) return []; const m = await once({ m: 'mine', list: keys.map(({ code, secret }) => ({ code, secret })) }, 'mine'); if (m.m === 'error') return [];
+  for (const k of keys) if (!m.games.some(g => g.code === k.code && (k.host ? g.host : g.seat >= 0))) store.set(`${k.host ? 'host' : 'seat'}-${k.code}`, '');
+  return m.games.filter(g => g.host || !m.games.some(x => x.host && x.code === g.code));
+}
 export class Link {
   private ws: WebSocket | null = null; private pending = new Map<string, Command>(); private retry = 400; private timer = 0; private ready = false; private stopped = true; private n = 0; private doubt = 0;
   private hello: () => ToServer; private hear: (m: ToClient) => void; private state: (up: boolean) => void;

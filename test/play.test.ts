@@ -14,6 +14,7 @@ test('random legal play never breaks a rule, including trades, shortages and cal
     s.players.forEach(p => { p.cash = 4000; });
     for (let n = 0; n < 1500 && s.phase.k !== 'over'; n++) {
       if (int(r, 12) === 0) { const q = alive(s)[int(r, alive(s).length)]; if (check(s, q, { t: 'call' }) === null) { s = apply(s, q, { t: 'call' }).state; invariants(s); } }
+      if (int(r, 400) === 0) { const q = alive(s)[int(r, alive(s).length)]; if (check(s, q, { t: 'surrender' }) === null) { s = apply(s, q, { t: 'surrender' }).state; invariants(s); assert.ok(s.players[q].out && !deedsOf(s, q).length); if (s.phase.k === 'over') break; } }
       const p = actor(s); let list = options(s, p).filter(a => a.t !== 'giveUp' || int(r, 10) === 0); if (!list.length) list = options(s, p);
       const builds = list.filter(a => a.t === 'build');
       let a: Action = builds.length && int(r, 2) ? builds[int(r, builds.length)] : list[int(r, list.length)];

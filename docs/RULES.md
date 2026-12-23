@@ -20,4 +20,8 @@ The classic property game, with UK amounts. This file covers what the code has t
 16. **Between turns.** Any player can ask for time to build or trade. They get it before the next roll, once for each turn.
 17. **Debts.** If you cannot pay, the game waits while you sell, mortgage or trade. A trade must raise enough to pay. You can only give up when the bank could not give you enough.
 18. **Bankruptcy.** Buildings are sold at half price. If you owed a player, they get your money, deeds and cards, and settle the 10% on mortgaged deeds. If you owed the bank, your mortgages are cancelled and each deed is auctioned.
-19. **Winning.** The last player who is not bankrupt wins. There is no time limit and no house rule.
+19. **Winning.** The last player who is not bankrupt wins. There is no time limit.
+
+One rule is added to the classic ones:
+
+20. **Surrender.** A player may leave the game for good at any time, except in the middle of an auction, a trade or someone else's payment. The host may do it for a player who is not coming back. Their buildings, deeds, money and cards go back to the bank. The deeds have no owner and no mortgage, are not auctioned, and are for sale again to whoever lands on them. Bankruptcy always comes first. A player who owes money cannot surrender while they could still raise it (17). If they cannot raise it, they are bankrupt as in 18, and whoever they owe gets everything.

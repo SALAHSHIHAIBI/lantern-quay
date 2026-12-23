@@ -16,10 +16,16 @@ Open the printed address on the big screen. Phones on the same Wi-Fi scan the co
 | Command | What it does |
 |---|---|
 | `npm test` | Every rule, saved games, the server and the split between engine and designs |
-| `npm run test:browser` | Plays each design in a real browser, on a big screen and a phone (uses Edge, or set `BROWSER_CHANNEL=chrome`) |
+| `npm run test:browser` | Plays each design in a real browser, on a big screen and a phone, and one game across several computers and phones (uses Edge, or set `BROWSER_CHANNEL=chrome`) |
 | `npm run simulate -- 1000 4 mixed` | Computer games, with the rules checked after every action |
 | `npm run typecheck` | Types |
 | `npm run release` | All of the above, then puts the version online |
+
+## Playing from different places
+
+Whoever starts a table is its host. Friends open the link, scan the code or type the four letters, and the host lets them in. On a computer they see the board and their own controls, on a phone just the controls. The host sets the table up, can pause, and decides when a paused game goes on. If the host is gone, the next player looks after the table, and a paused game goes on once all the other players present (two or more) ask.
+
+When everyone leaves, the game waits. The start page lists the games a browser has a place in. A place can be opened on another device with six numbers that work once, or with a private link. There are no accounts: the browser keeps the keys, and the server stores only their hashes.
 
 ## How it fits together
 | Folder | Job | May use |

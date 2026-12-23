@@ -48,8 +48,8 @@ const MIGRATIONS = [`
   create table actions (
     game_id uuid not null references games on delete cascade, n integer not null, action_id text not null, seat integer not null,
     action jsonb not null, at timestamptz not null, primary key (game_id, n));
-`];
-const HOUR = 3600e3, DAY = 24 * HOUR;
+`, 'alter table games add column room jsonb'];
+const HOUR = 3600e3, DAY = 24 * HOUR, IDLE = 10 * 60e3;
 export const KEEP = { unfinished: 7 * DAY, ended: DAY };
 
 export class Store {
@@ -76,10 +76,10 @@ export class Store {
         await q('insert into actions values ($1, $2, $3, $4, $5, $6)', [g.id, act.n, act.id, act.p, JSON.stringify(act.a), now]);
         return;
       }
-      await q(`insert into games values ($1, $2, true, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11, $12)
-        on conflict (id) do update set current = true, status = $3, design = $4, seed = $6, start_state = $7, state = $8, moves = $9, format = $10, played_at = $11,
+      await q(`insert into games values ($1, $2, true, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11, $12, $13)
+        on conflict (id) do update set current = true, status = $3, design = $4, seed = $6, start_state = $7, state = $8, moves = $9, format = $10, played_at = $11, room = $13,
           ended_at = case when $3 = 'finished' then games.ended_at end`,
-      [g.id, g.code, g.status, g.design, g.screen, g.seed, g.start && JSON.stringify(g.start), state, g.moves, g.format, now, ended]);
+      [g.id, g.code, g.status, g.design, g.screen, g.seed, g.start && JSON.stringify(g.start), state, g.moves, g.format, now, ended, JSON.stringify(g.room)]);
       await q('delete from players where game_id = $1', [g.id]);
       for (const [i, s] of g.seats.entries()) await q('insert into players values ($1, $2, $3, $4, $5, $6, $7, $8, $9)', [g.id, i, s.name, s.kind, s.skill, s.key, s.token, s.auto, s.pad]);
     });
@@ -90,6 +90,8 @@ export class Store {
     const { rows } = await this.db.query('select * from players where game_id = $1 order by seat', [g.id]);
     return {
       id: g.id, code: g.code, status: g.status, design: g.design, screen: g.screen_key, seed: Number(g.seed), start: g.start_state as State | null, state: g.state as State | null, moves: g.moves, format: g.format,
+      // A game nobody has touched for a while waits for its players, also when the server was restarted in between.
+      room: g.room?.paused ? g.room : { paused: g.status === 'playing' && Date.now() - new Date(g.played_at).getTime() > IDLE ? 'left' : '', asked: [] },
       seats: rows.map(p => ({ name: p.name, kind: p.kind, skill: p.skill, key: p.seat_key, token: p.token, auto: p.auto, pad: p.pad })),
     };
   }

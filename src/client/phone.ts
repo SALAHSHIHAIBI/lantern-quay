@@ -2,27 +2,34 @@ import { actor } from '../engine/engine.ts';
 import type { ToClient } from '../table/protocol.ts';
 import type { Command, View } from '../table/table.ts';
 import type { Words } from './contract.ts';
-import { Link, lastTable, loadWords, store } from './link.ts';
+import { Link, keep, lastTable, loadWords, myGames, redeem, store } from './link.ts';
 import { Panel } from './panel.ts';
 import { esc } from './say.ts';
-import { gone, seatList, upToDate } from './shared.ts';
+import { answer, gameList, gone, isPhone, knockList, linkCard, privateLink, roomCard, seatList, shareCard, upToDate } from './shared.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 let code = decodeURIComponent(location.pathname.split('/')[2] ?? '').toUpperCase().slice(0, 4) || lastTable(), name = store.get('name'), token = '', wasMine = false, held: View | null = null, shown: View | null = null, noteTimer = 0;
 let words: Words, panel: Panel;
-const show = (id: string) => ['join', 'lobby', 'panel'].forEach(x => { $(x).hidden = x !== id; });
+/** A computer that opens a phone link gets the board with its own controls beside it. */
+const computer = !isPhone() && matchMedia('(pointer: fine)').matches && innerWidth >= 900;
+const show = (id: string) => ['join', 'lobby', 'panel', 'room'].forEach(x => { $(x).hidden = x !== id; });
 function note(text: string, keep = false) { $('note').textContent = text; $('note').hidden = !text; clearTimeout(noteTimer); if (!keep) noteTimer = window.setTimeout(() => { $('note').hidden = true; }, 3500); }
 const cmd = (c: Command) => link.cmd(c);
 
 const link = new Link(() => ({ m: 'join', code, name, token, rejoin: !!token }), (m: ToClient) => {
   if (m.m === 'joined') { upToDate(m.version); token = m.token; store.set(`seat-${code}`, token); store.set('name', name); store.set('code', code); history.replaceState(null, '', `/join/${code}`); }
-  else if (m.m === 'error') { note(words.errors[m.code]); panel.free(); if (!token) link.stop(); }
+  else if (m.m === 'error') { note(words.errors[m.code]); panel.free(); if (!token) { link.stop(); show('join'); } }
+  else if (m.m === 'knocking') note('Waiting for the host to let you in…', true);
+  else if (m.m === 'shared') sheet(m.pass);
   else if (m.m === 'gone') leave(words.errors[m.code]);
   else if (m.m === 'view') {
+    $('knocks').innerHTML = words ? knockList(words, m.v, m.knocks) : ''; $('knocks').hidden = !m.knocks.length;
     // Let the big screen show the dice or the card before the phone gives it away.
     held = m.v; if (!m.busy || !shown) void draw(); else $('panel').classList.add('busy');
   } else if (m.m === 'shown' && held && m.seq >= held.seq) void draw();
 }, up => note(up ? '' : 'Reconnecting…', !up));
+function sheet(pass: string) { $('sheet').innerHTML = shareCard(pass) + '<button data-x="private">Show a private link to keep</button><button class="main" data-x="done">Done</button>'; $('sheet').hidden = false; }
+function carry(pass: string) { void redeem(pass, !computer).then(r => { if ('to' in r) location.href = r.to; else { show('join'); note(words.errors[r.error]); } }); }
 function leave(why: string) { token = ''; store.set(`seat-${code}`, ''); store.set('code', ''); link.stop(); held = shown = null; show('join'); note(why); }
 
 async function design(id: string) { if (words?.id === id) return; words = await loadWords(id); panel.w = words; title(); }
@@ -30,28 +37,46 @@ function title() { document.title = words.title; document.querySelectorAll('[dat
 async function draw() {
   const v = shown = held!; await design(v.design); if (v !== shown) return;
   if (v.you < 0) { leave('You left the table'); return; }
+  const home = '<button data-x="home">Go to the start page</button>';
+  if (v.game && v.room.paused) { show('room'); wasMine = false; $('room').innerHTML = `${roomCard(words, v)}<div class="more"><button data-x="invite">Send friends the link</button>${home}</div>`; return; }
   if (v.game) {
     show('panel'); const over = v.game.phase.k === 'over', mine = actor(v.game) === v.you;
-    panel.update(v, v.you, v.seats[v.you].auto ? '<div class="acts"><button data-x="resume" class="main">The computer is playing for you. Take over</button></div>' : over ? '<div class="acts"><button data-x="again" class="main">Play again</button><button data-x="lobby">Change players</button></div>' : '');
+    const more = `<div class="more"><button data-x="invite">Invite friends</button><button data-x="share">Use another device too</button><a href="/play/${v.code}">See the board on this phone</a>${v.host && !over ? '<button data-x="end">Stop the game for everyone</button>' : ''}${home}</div>`;
+    panel.update(v, v.you, (v.seats[v.you].auto ? '<div class="acts"><button data-x="resume" class="main">The computer is playing for you. Take over</button></div>' : over && v.host ? '<div class="acts"><button data-x="again" class="main">Play again</button><button data-x="lobby">Change players</button></div>' : '') + more);
     if (mine && !wasMine && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(120); wasMine = mine; return;
   }
   show('lobby'); const full = v.seats.length >= 8;
   $('lobby').innerHTML = `<h1>${esc(words.title)}</h1><p>Table <b>${esc(v.code)}</b></p>${seatList(words, v, v.you)}
     <label class="field">Your name<input id="rename" maxlength="14" value="${esc(v.seats[v.you].name)}"></label>
-    <h3>Add a computer player</h3><div class="three">${(['easy', 'steady', 'sharp'] as const).map(k => `<button ${full ? 'disabled' : ''} data-c='{"c":"addBot","skill":"${k}"}'>${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>
-    <div class="acts"><button class="main big" ${v.seats.length < 2 ? 'disabled' : ''} data-c='{"c":"start"}'>${v.seats.length < 2 ? 'Waiting for another player' : 'Start the game'}</button><button data-c='{"c":"remove","seat":${v.you}}'>Leave the table</button></div>`;
+    ${v.host ? `<h3>Add a computer player</h3><div class="three">${(['easy', 'steady', 'sharp'] as const).map(k => `<button ${full ? 'disabled' : ''} data-c='{"c":"addBot","skill":"${k}"}'>${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>` : '<p>The host starts the game.</p>'}
+    <div class="acts">${v.host ? `<button class="main big" ${v.seats.length < 2 ? 'disabled' : ''} data-c='{"c":"start"}'>${v.seats.length < 2 ? 'Waiting for another player' : 'Start the game'}</button>` : ''}<button data-c='{"c":"remove","seat":${v.you}}'>Leave the table</button></div>`;
   $<HTMLInputElement>('rename').onchange = e => cmd({ c: 'rename', seat: v.you, name: (e.target as HTMLInputElement).value });
 }
 document.addEventListener('click', e => {
-  const b = (e.target as Element).closest<HTMLElement>('[data-c],[data-x]'); if (!b) return;
+  const b = (e.target as Element).closest<HTMLElement>('[data-c],[data-x],[data-admit],[data-refuse],[data-go]'); if (!b) return;
+  if (b.dataset.admit || b.dataset.refuse) { link.send(answer(b)); return; }
+  if (b.dataset.go) { const at = b.dataset.code!; location.href = keep(at, b.dataset.go === 'host', store.get(`${b.dataset.go}-${at}`), true); return; }
+  if (b.dataset.twice && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = b.dataset.twice; return; }
   if (b.dataset.c) cmd(JSON.parse(b.dataset.c));
+  else if (b.dataset.x === 'home') { store.set('code', '-'); location.href = '/join'; }
+  else if (b.dataset.x === 'private' || b.dataset.x === 'invite') { $('sheet').innerHTML = (b.dataset.x === 'private' ? linkCard('Your private link', privateLink(code, false, token), 'It always brings you back to your place, on any device. Keep it to yourself: whoever has it can play as you.', 'data-x="copyown"') : linkCard('Invite friends', `${location.origin}/join/${code}`, `Friends scan this, or open the link. The host lets them in. The code is <b>${esc(code)}</b>.`, 'data-x="copy"')) + '<button class="main" data-x="done">Done</button>'; $('sheet').hidden = false; }
+  else if (b.dataset.x === 'copy') navigator.clipboard.writeText(`${location.origin}/join/${code}`).then(() => note('Link copied'), () => note('Copying is not possible in this browser'));
+  else if (b.dataset.x === 'copyown') navigator.clipboard.writeText(privateLink(code, false, token)).then(() => note('Private link copied. Whoever has it can play as you'), () => note('Copying is not possible in this browser'));
+  else if (b.dataset.x === 'share') link.send({ m: 'share', secret: token, name }); else if (b.dataset.x === 'done') $('sheet').hidden = true;
+  else if (b.dataset.x === 'end') { if (b.dataset.sure) cmd({ c: 'lobby' }); else { b.dataset.sure = '1'; b.textContent = 'Press again to stop it'; } }
   else if (b.dataset.x === 'resume') cmd({ c: 'auto', seat: shown!.you, on: false }); else cmd({ c: b.dataset.x === 'again' ? 'restart' : 'lobby' });
 });
+// Six numbers bring a seat over from another device, and with it a name.
+$('code').addEventListener('input', () => { const digits = /^\d/.test($<HTMLInputElement>('code').value); $('namebox').hidden = digits; $<HTMLInputElement>('name').required = !digits; });
 $('join').querySelector('form')!.addEventListener('submit', e => {
-  e.preventDefault(); code = $<HTMLInputElement>('code').value.trim().toUpperCase(); name = $<HTMLInputElement>('name').value.trim(); token = store.get(`seat-${code}`); link.open();
+  e.preventDefault(); const typed = $<HTMLInputElement>('code').value.replace(/\s/g, '').toUpperCase(); if (/^\d{6}$/.test(typed)) { carry(typed); return; } code = typed; name = $<HTMLInputElement>('name').value.trim(); token = store.get(`seat-${code}`); link.open();
 });
-void loadWords('classic').then(w => {
+const pass = /^#(\d{6})$/.exec(location.hash)?.[1], own = /^#([hs])\.([A-Z]{4})\.([0-9a-f]{32})$/.exec(location.hash);
+if (own) location.replace(keep(own[2], own[1] === 'h', own[3], !computer));
+else if (computer && !pass) location.replace(location.pathname.split('/')[2] ? `/play/${code}` : '/');
+else void loadWords('classic').then(w => {
   words = w; title(); panel = new Panel($('panel'), w, a => cmd({ c: 'act', seat: -1, a, moves: shown!.moves }));
+  if (pass) { carry(pass); return; }
   $<HTMLInputElement>('code').value = code; $<HTMLInputElement>('name').value = name; show('join'); (code ? $('name') : $('code')).focus();
-  token = code ? store.get(`seat-${code}`) : ''; if (token) link.open();
+  token = code ? store.get(`seat-${code}`) : ''; if (token) link.open(); else void myGames().then(g => { $('mine').innerHTML = gameList(words, g); }, () => {});
 }, gone);

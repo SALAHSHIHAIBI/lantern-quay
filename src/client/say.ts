@@ -38,6 +38,7 @@ export function describe(w: Words, e: Event, names: string[], s: State | null): 
     case 'strip': return go('e-strip', { space: w.groups[e.group].name });
     case 'offer': case 'traded': case 'refused': return say(w, `e-${e.e}`, { p: names[e.from], q: names[e.to] });
     case 'free': return go(`e-free-${e.how}`);
+    case 'quit': return go('e-quit');
     case 'out': return go(e.to < 0 ? 'e-out-bank' : 'e-out', { q: names[e.to] ?? '' });
     case 'over': return say(w, 'e-over', { p: names[e.winner] });
   }

@@ -13,7 +13,11 @@ export type Status = 'lobby' | 'playing' | 'finished' | 'cancelled';
 export interface GameRecord {
   id: string; code: string; status: Status; design: string; screen: string; seats: Seat[];
   seed: number; start: State | null; state: State | null; moves: number; format: number;
+  room: Room;
 }
+/** Why a game is standing still, if it is: the host paused it, or everybody left. `asked` lists the seats that want to go on. */
+export interface Room { paused: '' | 'host' | 'left'; asked: number[] }
+const OPEN: Room = { paused: '', asked: [] };
 export const FORMAT = 1;
 export function upgrade(r: GameRecord): GameRecord {
   if (r.format > FORMAT) throw new Error(`Game ${r.id} was saved by a newer version`);
@@ -23,7 +27,7 @@ export interface Act { n: number; id: string; p: number; a: Action }
 /** What has to be written before a change counts. `replaced` is the game this one takes the table over from. */
 export interface Change { game: GameRecord; act?: Act; replaced?: GameRecord }
 
-export const TABLE_ERRORS = ['seat-first', 'other-seat', 'no-seat', 'full', 'started', 'not-started', 'screen-only', 'few-seats', 'gone', 'unknown', 'token-taken',
+export const TABLE_ERRORS = ['seat-first', 'other-seat', 'no-seat', 'full', 'started', 'not-started', 'screen-only', 'few-seats', 'gone', 'unknown', 'token-taken', 'bad-pass', 'not-let-in', 'paused', 'ask-host',
   'no-table', 'seat-cleared', 'server-full', 'slow-down', 'bad-message', 'storage'] as const;
 export type TableErrorCode = (typeof TABLE_ERRORS)[number];
 export class TableError extends Error {
@@ -37,12 +41,22 @@ export type Command =
   | { c: 'start' } | { c: 'restart' } | { c: 'lobby' } | { c: 'reopen'; id: string } | { c: 'auto'; seat: number; on: boolean }
   /** The big screen takes over a player whose phone is away. */
   | { c: 'sit'; seat: number }
+  /** A player leaves the game for good. The host may do it for someone who is not coming back. */
+  | { c: 'surrender'; seat: number }
+  | { c: 'pause' } | { c: 'resume' }
+  /** A player would like a paused game to go on. */
+  | { c: 'ask' }
   /** `moves` is how many actions the sender had seen, so a press meant for an earlier moment does nothing. */
   | { c: 'act'; seat: number; a: Action; moves: number };
-export interface SeatView { name: string; kind: SeatKind; skill: Skill; token: number; auto: boolean; pad: number; online: boolean }
+export interface SeatView { name: string; kind: SeatKind; skill: Skill; token: number; auto: boolean; pad: number; online: boolean; /** This player has the board on their own screen. */ board: boolean }
 export interface View {
   code: string; design: string; seq: number; moves: number; status: Status;
   seats: SeatView[]; game: State | null; events: Event[]; you: number;
+  /** May start over, stop the game and let people back in. */
+  host: boolean;
+  /** Whoever opened the table is here. */
+  led: boolean;
+  room: Room;
 }
 export interface Hooks {
   save(c: Change): Promise<void>;
@@ -54,8 +68,8 @@ export interface Hooks {
   designs: string[];
   seed(): number; id(): string;
 }
-/** Milliseconds: a computer player's pause, the longest wait for a big screen, and how long an absent player has before the computer steps in. */
-export const PACE = { think: 700, cap: 25000, blind: 1200, away: 30000 };
+/** Milliseconds: a computer player's pause, the longest wait for a big screen, how long slower screens have once the first is done, a pause when there is no screen, how long an absent player has before the computer steps in, and how long everybody may be gone before the game is paused. */
+export const PACE = { think: 700, cap: 25000, grace: 2500, blind: 1200, away: 30000, left: 15000 };
 const NOBODY = -1;
 const cleanName = (x: unknown) => String(x ?? '').replace(/[\p{C}<>]/gu, '').trim().slice(0, 14);
 
@@ -65,7 +79,10 @@ export class Table {
   private hooks: Hooks;
   private pace: typeof PACE;
   private here = new Set<string>(); // keys of phones connected right now
-  private screens = new Set<number>(); // big screens connected right now
+  private screens = new Set<number>(); // every screen showing the board right now
+  private hosts = new Set<number>(); // those that opened the table, and carry the players who share them
+  private boards = new Map<number, string>(); // whose own screen it is, by key
+  private absent = new Set<number>(); // seats the computer is playing until they come back
   private waiting = new Set<number>(); // big screens still showing the latest update
   private busyUntil = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -76,15 +93,15 @@ export class Table {
     this.game = game; this.hooks = hooks; this.done = done; this.pace = { ...PACE, ...pace };
   }
   static blank(id: string, code: string, design: string, screen: string, seats: Seat[] = []): GameRecord {
-    return { id, code, status: 'lobby', design, screen, seats, seed: 0, start: null, state: null, moves: 0, format: FORMAT };
+    return { id, code, status: 'lobby', design, screen, seats, seed: 0, start: null, state: null, moves: 0, format: FORMAT, room: OPEN };
   }
 
   /** What clients may see. The dice seed and the card order stay private, so nobody can peek ahead. */
-  view(events: Event[], you: number): View {
-    const { code, design, moves, status, seats, state } = this.game;
+  view(events: Event[], you: number, screen = false): View {
+    const { code, design, moves, status, seats, state, room } = this.game;
     return {
-      code, design, seq: this.seq, moves, status, events, you,
-      seats: seats.map(({ key, ...s }) => ({ ...s, online: s.kind !== 'phone' || this.here.has(key) })),
+      code, design, seq: this.seq, moves, status, events, you, host: screen || this.leads(you), led: this.hosts.size > 0, room,
+      seats: seats.map(({ key, ...s }) => ({ ...s, online: s.kind === 'bot' || !this.away({ ...s, key }), board: !!key && [...this.boards.values()].includes(key) })),
       game: state && { ...state, rng: 0, decks: state.decks.map(() => []) },
     };
   }
@@ -93,25 +110,47 @@ export class Table {
   seatOf(key: string) { return key ? this.game.seats.findIndex(s => s.key === key) : NOBODY; }
 
   // ---- People and screens coming and going ----
-  screen(id: number, on: boolean) {
-    if (on) this.screens.add(id); else { this.screens.delete(id); this.waiting.delete(id); this.settle(); }
-    this.schedule();
+  /** `whose` is the key of the player it belongs to, or null for a big screen that hosts the table. */
+  screen(id: number, on: boolean, whose: string | null = null) {
+    if (on) { this.screens.add(id); if (whose === null) this.hosts.add(id); else this.boards.set(id, whose); }
+    else { if (!this.screens.has(id)) return; this.screens.delete(id); this.hosts.delete(id); this.boards.delete(id); this.waiting.delete(id); this.settle(); }
+    this.tell([]); this.reunite();
   }
   phone(key: string, on: boolean) {
     if (on) this.here.add(key); else this.here.delete(key);
-    this.tell([]);
+    this.tell([]); this.reunite();
   }
-  /** A big screen has finished showing everything up to update `seq`. */
-  showed(id: number, seq: number) { if (seq >= this.seq && this.waiting.delete(id)) this.settle(); }
+  /** Not here: their phone and screen are gone, or the big screen they share is. */
+  private away(s: Pick<Seat, 'kind' | 'key'>) { return s.kind === 'phone' ? !this.here.has(s.key) : s.kind === 'screen' && !this.hosts.size; }
+  /** With no big screen hosting, the first player who is here looks after the table, until it is back. */
+  leads(seat: number) { return seat >= 0 && !this.hosts.size && seat === this.game.seats.findIndex(s => s.kind === 'phone' && this.here.has(s.key)); }
+  /** Without the host, a paused game goes on once every other player is here and has asked. One player alone cannot do that to somebody else. */
+  private agreed(asked: number[]) {
+    const { seats } = this.game, others = seats.flatMap((s, i) => (s.kind === 'phone' && this.plays(i) ? [i] : [])), people = seats.filter((s, i) => s.kind !== 'bot' && this.plays(i)).length;
+    return !this.hosts.size && others.length > 0 && others.every(i => asked.includes(i) && !this.away(seats[i])) && (others.length > 1 || people === 1);
+  }
+  /** After everybody left, the game goes on by itself as soon as they are all back with the host. */
+  private reunite() {
+    if (this.game.room.paused === 'left' && this.hosts.size && !this.empty.length) void this.change(() => (this.game.room.paused === 'left' ? { to: { game: { ...this.game, room: OPEN } } } : null)).catch(() => {});
+  }
+  /** A screen has finished showing everything up to update `seq`. `idle`: it had nothing to show it on, so it says nothing about how long others need. */
+  showed(id: number, seq: number, idle = false) {
+    if (seq < this.seq || !this.waiting.delete(id)) return;
+    // One slow computer must not hold up everyone else.
+    if (this.waiting.size && !idle) { this.busyUntil = Math.min(this.busyUntil, Date.now() + this.pace.grace); this.schedule(); }
+    this.settle();
+  }
   private settle() {
     if (this.waiting.size || !this.busyUntil) return;
     this.busyUntil = 0; this.hooks.shown(this.seq); this.schedule();
   }
+  /** Still in the game, or it has not started. */
+  private plays(i: number) { return !this.game.state?.players[i]?.out; }
   /** Nobody is watching: the game waits, so that it can be picked up another day. */
   private deserted() {
     const { seats } = this.game;
     if (seats.some(s => s.kind === 'phone' && this.here.has(s.key))) return false;
-    return !this.screens.size || (seats.some(s => s.kind === 'phone' && !s.auto) && !seats.some(s => s.kind === 'screen'));
+    return !this.hosts.size || (seats.some((s, i) => s.kind === 'phone' && !s.auto && this.plays(i)) && !seats.some(s => s.kind === 'screen'));
   }
 
   // ---- Changes ----
@@ -122,7 +161,7 @@ export class Table {
       const r = await make();
       if (!r) return;
       try { await this.hooks.save(r.to); } catch (e) { console.error('Could not save', this.game.code, e); throw new TableError('storage'); }
-      if (r.to.game.id !== this.game.id) this.done = [];
+      if (r.to.game.id !== this.game.id) { this.done = []; this.absent.clear(); }
       if (r.to.act) { this.done.push(r.to.act.id); if (this.done.length > 100) this.done.shift(); }
       this.game = r.to.game;
       this.tell(r.events ?? []);
@@ -153,44 +192,50 @@ export class Table {
     try {
       await this.change(() => {
         const back = this.seatOf(key);
-        if (back < 0) {
-          const lost = this.lost(name);
-          return { to: { game: lost < 0 ? this.seated('phone', name, key) : this.withSeat(lost, { key, auto: false }) } };
-        }
+        if (back < 0) return { to: { game: this.seated('phone', name, key) } };
         if (this.game.seats[back].auto) return { to: { game: this.withSeat(back, { auto: false }) } };
         this.tell([]); return null;
       });
     } catch (e) { this.here.delete(key); throw e; }
+    this.reunite();
   }
-  /** During a game, someone with another phone or browser may take the seat of an absent player: the one with their name, or the only one. */
-  private lost(name: unknown): number {
-    if (this.game.status === 'lobby') return NOBODY;
-    const away = this.game.seats.flatMap((s, i) => (s.kind === 'phone' && !this.here.has(s.key) ? [i] : [])), called = cleanName(name).toLowerCase();
-    return away.find(i => this.game.seats[i].name.toLowerCase() === called) ?? (away.length === 1 ? away[0] : NOBODY);
-  }
+  /** Seats whose player is not here, which the host may give to someone. */
+  get empty(): number[] { return this.game.seats.flatMap((s, i) => (this.away(s) && this.plays(i) ? [i] : [])); }
+  /** The absent player with this name. The host decides whether it is really them. */
+  lost(name: unknown): number { const called = cleanName(name).toLowerCase(); return this.empty.find(i => this.game.seats[i].name.toLowerCase() === called) ?? NOBODY; }
+  /** Gives an absent player's seat to a new key. */
+  give(seat: number, key: string, name: unknown) { return this.change(() => { const s = this.game.seats[seat]; if (!s || !this.away(s)) throw new TableError('other-seat'); return { to: { game: this.withSeat(seat, { kind: 'phone', key, name: cleanName(name) || s.name, auto: false, pad: -1 }) } }; }); }
   private withSeat(i: number, x: Partial<Seat>): GameRecord { return { ...this.game, seats: this.game.seats.map((s, k) => (k === i ? { ...s, ...x } : s)) }; }
 
   /** `by` is the sender's phone key, or null for a big screen. `id` makes a repeated send harmless. */
   command(cmd: Command, by: string | null, id: string): Promise<void> {
     return this.change(async () => {
-      const g = this.game, screen = by === null, me = screen ? NOBODY : this.seatOf(by), lobby = g.status === 'lobby';
+      const g = this.game, screen = by === null, me = screen ? NOBODY : this.seatOf(by), lobby = g.status === 'lobby', host = screen || this.leads(me);
       if (!screen && me < 0) throw new TableError('seat-first');
       const seat = 'seat' in cmd ? (cmd.c === 'act' && !screen ? me : cmd.seat) : NOBODY, s = g.seats[seat];
       const mine = () => { if (!s) throw new TableError('no-seat'); if (!screen && seat !== me) throw new TableError('other-seat'); };
-      const inLobby = () => { if (!lobby) throw new TableError('started'); };
+      const inLobby = () => { if (!lobby) throw new TableError('started'); }, hostOnly = () => { if (!host) throw new TableError('ask-host'); };
       switch (cmd.c) {
         case 'act':
           if (!g.state) throw new TableError('not-started');
           if (screen && s?.kind !== 'screen') throw new TableError('other-seat');
           if (this.done.includes(id)) return null;
-          if (cmd.moves !== g.moves && cmd.a?.t !== 'call') { this.tell([]); return null; }
+          if (g.room.paused) throw new TableError('paused');
+          if (cmd.moves !== g.moves && cmd.a?.t !== 'call' && cmd.a?.t !== 'surrender') { this.tell([]); return null; }
           return this.play(seat, cmd.a, id);
-        case 'auto': mine(); return { to: { game: this.withSeat(seat, { auto: !!cmd.on }) } };
+        case 'auto': if (!s) throw new TableError('no-seat'); if (!(cmd.on && this.away(s)) && !host) mine(); return { to: { game: this.withSeat(seat, { auto: !!cmd.on }) } };
         case 'sit':
           if (!screen) throw new TableError('screen-only');
           if (s?.kind !== 'phone' || this.here.has(s.key)) throw new TableError('other-seat');
           return { to: { game: this.withSeat(seat, { kind: 'screen', key: '', auto: false }) } };
-        case 'addBot': return { to: { game: this.seated('bot', '', '', SKILLS.find(k => k === cmd.skill) ?? 'steady') } };
+        case 'surrender': if (!g.state) throw new TableError('not-started'); if (this.done.includes(id)) return null; if (!s) throw new TableError('no-seat'); if (!host && seat !== me) throw new TableError('other-seat'); return this.play(seat, { t: 'surrender' }, id);
+        case 'pause': if (!screen) throw new TableError('ask-host'); return g.status === 'playing' && !g.room.paused ? { to: { game: { ...g, room: { paused: 'host', asked: [] } } } } : null;
+        case 'resume': if (!g.room.paused) return null; if (!screen) throw new TableError('ask-host'); return this.resume(g);
+        case 'ask': {
+          if (!g.room.paused || me < 0) return null; const asked = [...new Set([...g.room.asked, me])];
+          return this.agreed(asked) ? this.resume(g) : { to: { game: { ...g, room: { ...g.room, asked } } } };
+        }
+        case 'addBot': hostOnly(); return { to: { game: this.seated('bot', '', '', SKILLS.find(k => k === cmd.skill) ?? 'steady') } };
         case 'addSeat': if (!screen) throw new TableError('screen-only'); return { to: { game: this.seated('screen', cmd.name, '', 'steady', Number.isInteger(cmd.pad) ? cmd.pad : -1) } };
         case 'remove': {
           inLobby(); if (!s) throw new TableError('no-seat');
@@ -204,35 +249,36 @@ export class Table {
           if (!Number.isInteger(cmd.token) || cmd.token < 0 || cmd.token >= MAX_PLAYERS || g.seats.some((o, i) => i !== seat && o.token === cmd.token)) throw new TableError('token-taken');
           return { to: { game: this.withSeat(seat, { token: cmd.token }) } };
         case 'design':
-          if (!this.hooks.designs.includes(cmd.id)) throw new TableError('unknown');
-          if (!lobby && !screen) throw new TableError('screen-only');
+          hostOnly(); if (!this.hooks.designs.includes(cmd.id)) throw new TableError('unknown');
           return { to: { game: { ...g, design: cmd.id } } };
-        case 'start': inLobby(); return this.begin(g);
+        case 'start': inLobby(); hostOnly(); return this.begin(g);
         case 'restart': {
           if (!g.state) throw new TableError('not-started');
-          if (!screen && g.status !== 'finished') throw new TableError('screen-only');
+          hostOnly();
           return this.begin(Table.blank(this.hooks.id(), g.code, g.design, g.screen, g.seats.map(x => ({ ...x, auto: false }))), this.ended());
         }
         case 'lobby': {
           if (lobby) return null;
-          if (!screen && g.status !== 'finished') throw new TableError('screen-only');
+          hostOnly();
           return { to: { game: Table.blank(this.hooks.id(), g.code, g.design, g.screen, g.seats.map(x => ({ ...x, auto: false }))), replaced: this.ended() } };
         }
         case 'reopen': {
-          inLobby();
+          inLobby(); hostOnly();
           const old = await this.hooks.find(String(cmd.id));
           if (!old?.state) throw new TableError('gone');
-          return { to: { game: { ...upgrade(old), status: old.state.phase.k === 'over' ? 'finished' : 'playing' }, replaced: g } };
+          return { to: { game: { ...upgrade(old), status: old.state.phase.k === 'over' ? 'finished' : 'playing', room: OPEN }, replaced: g } };
         }
         default: throw new TableError('unknown');
       }
     });
   }
+  /** The computer plays for anyone still missing, until they are back. */
+  private resume(g: GameRecord) { this.absent = new Set(this.empty); return { to: { game: { ...g, room: OPEN } } }; }
   private ended(): GameRecord { return this.game.status === 'finished' ? this.game : { ...this.game, status: 'cancelled' }; }
   private begin(g: GameRecord, replaced?: GameRecord) {
     if (g.seats.length < 2) throw new TableError('few-seats');
     const seed = this.hooks.seed(), state = newGame(g.seats.length, seed);
-    return { to: { game: { ...g, status: 'playing' as const, seed, start: state, state, moves: 0 }, replaced }, events: [{ e: 'turn' as const, p: state.turn }] };
+    return { to: { game: { ...g, status: 'playing' as const, seed, start: state, state, moves: 0, room: OPEN }, replaced }, events: [{ e: 'turn' as const, p: state.turn }] };
   }
   private play(p: number, a: Action, id: string) {
     const g = this.game, r = apply(g.state!, p, a), moves = g.moves + 1;
@@ -249,13 +295,18 @@ export class Table {
     if (this.busyUntil) { // a big screen that never answers must not hold up the table
       this.timer = setTimeout(() => { this.waiting.clear(); this.settle(); }, Math.max(0, this.busyUntil - Date.now()) + 5); return;
     }
-    if (!g.state || this.deserted()) return;
+    if (g.status === 'playing' && !g.room.paused && !this.hosts.size && !this.here.size) {
+      this.timer = setTimeout(() => { this.timer = null; void this.change(() => (this.hosts.size || this.here.size || this.game !== g ? null : { to: { game: { ...g, room: { paused: 'left', asked: [] } } } })).catch(() => {}); }, this.pace.left); return;
+    }
+    if (!g.state || g.room.paused || this.deserted()) return;
     const p = actor(g.state), s = g.seats[p];
     if (!s) return;
-    const wait = s.kind === 'bot' || s.auto ? this.pace.think : s.kind === 'phone' && !this.here.has(s.key) ? this.pace.away : 0;
+    const away = this.away(s); if (!away) this.absent.delete(p);
+    // The first time, wait for them. After that the computer keeps playing until they are back.
+    const wait = s.kind === 'bot' || s.auto || this.absent.has(p) ? this.pace.think : away ? this.pace.away : 0;
     if (!wait) return;
     this.timer = setTimeout(() => {
-      this.timer = null;
+      this.timer = null; if (away) this.absent.add(p);
       this.change(() => (this.game === g ? this.play(p, decide(g.state!, s.skill), this.hooks.id()) : null))
         .catch(e => { if (!this.closed) { console.error('Computer player failed', g.code, e); this.timer = setTimeout(() => this.schedule(), 5000); } });
     }, wait);

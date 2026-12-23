@@ -3,4 +3,6 @@ html, body { height: 100%; } body { font-size: 17px; }
 main { max-width: 34rem; margin: 0 auto; min-height: 100dvh; background: var(--panel); padding: max(1.4rem, env(safe-area-inset-top)) 1.2rem 1.4rem; } main > * + * { margin-top: 1rem; }
 h1 { font-size: 2.1rem; color: var(--main); } form { display: grid; gap: 1rem; } #code { text-transform: uppercase; letter-spacing: .3em; font-size: 1.6rem; }
 main.panel { height: 100dvh; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); } main.panel > * + * { margin-top: 0; }
+.more { display: grid; gap: .5em; border-top: 1px solid var(--line); padding-top: .9em; margin-top: 1.4em; } .more button, .more a { font: 600 .92em/1.2 var(--font); color: var(--soft); text-align: center; } .more a { padding: .7em; }
+#sheet { position: fixed; inset: 0; z-index: 12; background: var(--panel); padding: 1.6rem 1.2rem; display: grid; gap: 1rem; align-content: center; justify-items: center; text-align: center; }
 .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5em; }

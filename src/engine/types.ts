@@ -17,7 +17,7 @@ export const REFUSALS = [
   'not-owner', 'streets-only', 'need-group', 'group-mortgaged', 'has-hotel', 'build-evenly', 'no-houses', 'no-hotels', 'cannot-place',
   'already-mortgaged', 'not-mortgaged', 'sell-first', 'nothing-to-sell', 'sell-evenly', 'few-houses', 'sell-singly', 'no-group', 'can-raise',
   'pick-player', 'bad-offer', 'both-give', 'trade-buildings', 'trade-short',
-  'give-cash', 'get-cash', 'give-pass', 'get-pass', 'give-deed', 'get-deed', 'give-interest', 'get-interest',
+  'give-cash', 'get-cash', 'give-pass', 'get-pass', 'give-deed', 'get-deed', 'give-interest', 'get-interest', 'finish-first',
 ] as const;
 export type Refusal = (typeof REFUSALS)[number];
 export type Lot = 'deed' | 'house' | 'hotel';
@@ -49,7 +49,7 @@ export interface State {
   phase: Phase;
 }
 export type Action =
-  | { t: 'roll' | 'payFine' | 'usePass' | 'buy' | 'decline' | 'pass' | 'want' | 'skip' | 'accept' | 'reject' | 'keep' | 'lift' | 'endTurn' | 'giveUp' | 'call' | 'done' }
+  | { t: 'roll' | 'payFine' | 'usePass' | 'buy' | 'decline' | 'pass' | 'want' | 'skip' | 'accept' | 'reject' | 'keep' | 'lift' | 'endTurn' | 'giveUp' | 'call' | 'done' | 'surrender' }
   | { t: 'bid'; amount: number }
   | { t: 'build' | 'sell' | 'mortgage' | 'unmortgage' | 'place'; space: number }
   | { t: 'strip'; group: number }
@@ -68,4 +68,4 @@ export type Event =
   | { e: 'strip'; p: number; group: number }
   | { e: 'offer' | 'traded' | 'refused'; from: number; to: number }
   | { e: 'free'; p: number; how: 'doubles' | 'fine' | 'card' } | { e: 'stay'; p: number }
-  | { e: 'out'; p: number; to: number } | { e: 'over'; winner: number };
+  | { e: 'out'; p: number; to: number } | { e: 'quit'; p: number } | { e: 'over'; winner: number };

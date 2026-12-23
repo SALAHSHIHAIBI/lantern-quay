@@ -9,7 +9,7 @@ export type PhraseKey =
   | 'e-turn' | 'e-call' | 'e-between' | 'e-dice' | 'e-double' | 'e-walk' | 'e-visit' | 'e-back' | 'e-jail' | 'e-go' | 'e-rent' | 'e-tax' | 'e-fine' | 'e-repairs' | 'e-interest'
   | 'e-gain' | 'e-cost' | 'e-gift' | 'e-owe' | 'e-bought' | 'e-auctioned' | 'e-auction' | 'e-lot-auction' | 'e-bid' | 'e-pass' | 'e-unsold' | 'e-lot-unsold' | 'e-claim' | 'e-want'
   | 'e-won' | 'e-build' | 'e-build-hotel' | 'e-sell' | 'e-strip' | 'e-mortgage' | 'e-unmortgage' | 'e-offer' | 'e-traded' | 'e-refused'
-  | 'e-free-doubles' | 'e-free-fine' | 'e-free-card' | 'e-stay' | 'e-out' | 'e-out-bank' | 'e-over'
+  | 'e-free-doubles' | 'e-free-fine' | 'e-free-card' | 'e-stay' | 'e-out' | 'e-out-bank' | 'e-quit' | 'b-quit' | 'h-quit' | 'e-over'
   // Things
   | 'house' | 'hotel' | 'pass-card' | 'bank' | 'mortgaged' | 'full-set' | 'others'
   // What an amount is for

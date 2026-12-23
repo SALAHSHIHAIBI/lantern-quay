@@ -16,7 +16,7 @@ if (process.env.TEST_PGDATABASE) kinds.push(['PostgreSQL', async () => {
 const seat = (name: string, token: number): Seat => ({ name, kind: 'phone', skill: 'steady', key: 'k' + token, token, auto: false, pad: -1 });
 const game = (x: Partial<GameRecord> = {}): GameRecord => {
   const state = newGame(2, 5);
-  return { id: randomUUID(), code: 'BCDF', status: 'playing', design: 'classic', screen: 's', seats: [seat('Ann', 0), seat('Bob', 3)], seed: 4294967295, start: state, state, moves: 0, format: FORMAT, ...x };
+  return { id: randomUUID(), code: 'BCDF', status: 'playing', design: 'classic', screen: 's', seats: [seat('Ann', 0), seat('Bob', 3)], seed: 4294967295, start: state, state, moves: 0, format: FORMAT, room: { paused: '', asked: [] }, ...x };
 };
 const T = Date.now(), at = (ms: number) => new Date(T + ms);
 

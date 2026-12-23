@@ -189,6 +189,17 @@ test('18 bankrupt to the bank: each deed is auctioned, free of its mortgage', ()
 test('19 the last player left wins', () => {
   let s = table(2); s.players[0].cash = 20; s = t(land(s, 4), 'giveUp'); assert.deepEqual(s.phase, { k: 'over', winner: 1 }); assert.equal(options(s, 1).length, 0); no(s, { t: 'roll' }, 'over', 1);
 });
+test('20 surrender: everything goes back to the bank unowned, and the next player goes on', () => {
+  let s = table(3); own(s, 0, 0, 3); s.deeds[5] = { owner: 0, level: 0, mortgaged: true }; const houses = s.houses, sum = s.deeds[1].level + s.deeds[3].level, rich = s.players[1].cash; s.players[0].passes = [0]; s.decks[0] = s.decks[0].filter(c => c !== PASS_CARD[0]); const cards = s.decks[0].length;
+  s = go(s, { t: 'surrender' }, 0); for (const i of [1, 3, 5]) assert.deepEqual(s.deeds[i], { owner: -1, level: 0, mortgaged: false }); assert.deepEqual([s.houses, s.players[0].out, s.players[0].cash, s.players[1].cash, s.decks[0].length, s.turn, s.phase.k], [houses + sum, true, 0, rich, cards + 1, 1, 'roll']);
+  // Out of turn, nothing else changes. With one left, that player wins.
+  s = go(s, { t: 'surrender' }, 2); assert.deepEqual(s.phase, { k: 'over', winner: 1 }); no(s, { t: 'surrender' }, 'over', 1);
+});
+test('20 surrender never beats bankruptcy: pay while you can, otherwise whoever you owe gets everything', () => {
+  let s = table(3); s.players[0].cash = 10; own(s, 1, 7, 0); s.deeds[5].owner = 0; s = land(s, 39); assert.equal(s.phase.k, 'debt'); no(s, { t: 'surrender' }, 'can-raise', 0); no(s, { t: 'surrender' }, 'finish-first', 2);
+  s = table(3); s.players[0].cash = 10; own(s, 1, 7, HOTEL); s.deeds[5].owner = 0; s = land(s, 39); const rich = s.players[1].cash; s = go(s, { t: 'surrender' }, 0); assert.equal(s.deeds[5].owner, 1); assert.equal(s.players[1].cash, rich + 10); assert.ok(s.players[0].out);
+  s = table(3); s.players[0].cash = 20; s.deeds[1] = { owner: 0, level: 0, mortgaged: true }; s = go(land(s, 4), { t: 'surrender' }, 0); assert.equal(s.phase.k, 'auction');
+});
 test('bad input from a client is refused, never crashes', () => {
   const s = table(); s.deeds[1].owner = 0;
   for (const a of [null, {}, { t: 'x' }, { t: 'build', space: '__proto__' }, { t: 'mortgage', space: 999 }, { t: 'mortgage', space: null }, { t: 'strip', group: 1.5 }, { t: 'offer', to: 1 }, { t: 'offer', to: 1, give: { cash: 1e99, deeds: 'x', passes: 0 }, get: {} }, { t: 'bid', amount: NaN }])

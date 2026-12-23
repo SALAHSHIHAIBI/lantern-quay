@@ -32,7 +32,7 @@ const pips = (w: Words, l: number) => (l === HOTEL ? '<i class="pip hotel"></i>'
 export class Panel {
   w: Words;
   private root: HTMLElement; private act: (a: Action) => void; private handlers = new Map<string, () => void>();
-  private tab: Tab = 'play'; private to = -1; private give = blank(); private get = blank(); private sure = false; private bid = 0; private open = -1;
+  private tab: Tab = 'play'; private to = -1; private give = blank(); private get = blank(); private sure = false; private leaving = false; private bid = 0; private open = -1;
   private view: View | null = null; private seat = -1; private key = ''; private names: string[] = []; private timer = 0; private extra = '';
   constructor(root: HTMLElement, w: Words, act: (a: Action) => void) {
     this.root = root; this.w = w;
@@ -47,7 +47,7 @@ export class Panel {
     this.view = view; this.seat = seat; this.extra = extra; this.names = view.seats.map(s => nameOf(this.w, s)); this.free();
     const s = view.game!, ph = s.phase, key = `${seat}:${actor(s)}:${ph.k}:${'space' in ph ? ph.space : ''}`;
     // Building and trading go on across several presses, so those tabs stay open while it is still your move.
-    if (key !== this.key) { const same = this.key.split(':').slice(0, 2).join() === key.split(':').slice(0, 2).join() && ['roll', 'manage', 'between', 'debt'].includes(ph.k); this.key = key; if (!same || ph.k === 'debt') this.tab = 'play'; this.sure = false; this.give = blank(); this.get = blank(); this.root.querySelector('.body')?.scrollTo(0, 0); }
+    if (key !== this.key) { const same = this.key.split(':').slice(0, 2).join() === key.split(':').slice(0, 2).join() && ['roll', 'manage', 'between', 'debt'].includes(ph.k); this.key = key; if (!same || ph.k === 'debt') this.tab = 'play'; this.sure = this.leaving = false; this.give = blank(); this.get = blank(); this.root.querySelector('.body')?.scrollTo(0, 0); }
     if (ph.k === 'auction') this.bid = Math.max(this.bid, minBid(ph.bid)); else this.bid = 0;
     this.draw();
   }
@@ -58,7 +58,7 @@ export class Panel {
     const v = this.view, w = this.w; if (!v?.game) return;
     const s = v.game, p = this.seat, me = s.players[p], focus = (document.activeElement as HTMLElement | null)?.dataset?.id, had = this.root.contains(document.activeElement), top = this.root.querySelector('.body')?.scrollTop ?? 0;
     this.handlers.clear();
-    const mine = actor(s) === p, tab = (t: Tab, label: string) => this.btn(`tab-${t}`, label, () => { this.tab = t; this.draw(); this.root.querySelector('.body')!.scrollTo(0, 0); }, this.tab === t ? 'tab on' : 'tab');
+    const mine = actor(s) === p, tab = (t: Tab, label: string) => this.btn(`tab-${t}`, label, () => { this.tab = t; this.leaving = false; this.draw(); this.root.querySelector('.body')!.scrollTo(0, 0); }, this.tab === t ? 'tab on' : 'tab');
     const body = me.out || s.phase.k === 'over' ? this.play(s, p, mine) : this.tab === 'deeds' ? this.deeds(s, p) : this.tab === 'trade' ? this.trade(s, p) : this.play(s, p, mine);
     this.root.innerHTML = `<header class="who">${badge(w, v.seats[p].token)}<b>${esc(this.names[p])}</b><strong>${w.money(me.cash)}</strong></header>
       <div class="body">${body}${this.extra}</div>${me.out || s.phase.k === 'over' ? '' : `<nav>${tab('play', mine ? 'Your move' : 'Now')}${tab('deeds', `Deeds ${deedsOf(s, p).length}`)}${tab('trade', 'Trade')}</nav>`}`;
@@ -110,7 +110,9 @@ export class Panel {
 
   private deeds(s: State, p: number): string {
     const w = this.w, m = w.money, own = deedsOf(s, p), t = (k: Parameters<typeof say>[1], x = {}) => say(w, k, x), ok = (a: Action) => check(s, p, a) === null;
-    if (!own.length) return `<p>${esc(t('h-no-deeds'))}</p>`;
+    // Leaving for good, at the bottom and with a second press.
+    const quit = `<div class="quit">${this.btn('leave', esc(this.leaving ? t('h-quit', { p: this.names[p] }) : t('b-quit')), () => { if (this.leaving) this.act({ t: 'surrender' }); else { this.leaving = true; this.draw(); } }, 'warn', this.why({ t: 'surrender' }))}</div>`;
+    if (!own.length) return `<p>${esc(t('h-no-deeds'))}</p>` + quit;
     const groups = [...GROUPS.map((_, g) => ({ g, name: w.groups[g].name, list: own.filter(i => groupOf(i) === g) })), { g: -1, name: t('others'), list: own.filter(i => groupOf(i) < 0) }];
     return `<p>${esc(t('h-stock', { a: s.houses, b: s.hotels }))}</p>` + groups.filter(g => g.list.length).map(({ g, name, list }) => {
       const full = g >= 0 && ownsGroup(s, p, g), strip: Action = { t: 'strip', group: g };
@@ -123,7 +125,7 @@ export class Panel {
         const why = full && actor(s) === p && !d.mortgaged && d.level < HOTEL ? this.why(build) : null, info = d.mortgaged ? t('mortgaged') : BOARD[i].kind === 'utility' ? t('d-utility', { n: UTILITY_MULT[list.filter(j => BOARD[j].kind === 'utility').length] }) : `${t('d-rent')} ${m(rent(s, i))}`;
         return `<div class="row ${d.mortgaged ? 'dim' : ''}">${this.btn(`o${i}`, `${chip(w, i)}<b>${esc(w.spaces[i])}</b> ${pips(w, d.level)}<small>${esc(info)}${why ? `. ${esc(why)}` : ''}</small>`, () => { this.open = this.open === i ? -1 : i; this.draw(); }, 'name')}<span class="mini">${b.join('')}</span></div>${this.open === i ? deedCard(w, i, s, this.names) : ''}`;
       }).join('');
-    }).join('');
+    }).join('') + quit;
   }
 
   private trade(s: State, p: number): string {

@@ -136,6 +136,13 @@ export function check(s: State, p: number, a: Action): Refusal | null {
     // One go between each pair of turns, so nobody can hold the next roll up for ever.
     return s.calls.includes(p) || (k === 'between' && s.called.includes(p)) ? 'already-next' : null;
   }
+  if (a?.t === 'surrender') {
+    if (!me || me.out) return 'out';
+    // Any time, as long as nobody is in the middle of an auction, a trade or someone else's payment.
+    if (['roll', 'manage', 'buy', 'between'].includes(k)) return null;
+    // Bankruptcy comes first: whoever owes money pays it if they can, and otherwise goes bankrupt as usual.
+    return k !== 'debt' || s.debts[0].from !== p ? 'finish-first' : raisable(s, p) >= s.debts[0].amount ? 'can-raise' : null;
+  }
   if (p !== actor(s)) return 'not-turn';
   const wrong = 'not-now';
   switch (a?.t) {
@@ -286,6 +293,12 @@ export function apply(prev: State, p: number, a: Action): { state: State; events
       proceed(s, ev); break;
     }
     case 'giveUp': bankrupt(s, ev); proceed(s, ev); break;
+    case 'surrender':
+      if (ph.k === 'debt') { bankrupt(s, ev); proceed(s, ev); break; }
+      surrender(s, ev, p);
+      if (s.phase.k === 'over') break;
+      if (p === s.turn) { s.back = null; proceed(s, ev); } else if (ph.k === 'between' && ph.act === p) between(s, ev);
+      break;
     case 'endTurn': nextTurn(s, ev); break;
   }
   // Selling or mortgaging may have raised enough to pay what is owed.
@@ -426,12 +439,26 @@ function bankrupt(s: State, ev: Event[]) {
     else { s.deeds[i] = { owner: -1, level: 0, mortgaged: false }; s.sales.push(i); }
   }
   if (to >= 0) { s.players[to].cash += me.cash; s.players[to].passes.push(...me.passes); } else me.passes.forEach(d => returnPass(s, d));
-  Object.assign(me, { cash: 0, passes: [], out: true, jail: false, tries: 0 });
+  ev.push({ e: 'out', p, to });
+  remove(s, ev, p);
+}
+/** Everything goes back to the bank, for sale again to whoever lands on it. */
+function surrender(s: State, ev: Event[], p: number) {
+  for (const i of deedsOf(s, p)) {
+    if (s.deeds[i].level === HOTEL) s.hotels++; else s.houses += s.deeds[i].level;
+    s.deeds[i] = { owner: -1, level: 0, mortgaged: false };
+  }
+  s.players[p].passes.forEach(d => returnPass(s, d));
+  ev.push({ e: 'quit', p });
+  remove(s, ev, p);
+}
+/** Takes a player out, and ends the game when only one is left. */
+function remove(s: State, ev: Event[], p: number) {
+  Object.assign(s.players[p], { cash: 0, passes: [], out: true, jail: false, tries: 0 });
   s.debts = s.debts.filter(d => d.from !== p);
   s.transfers = s.transfers.filter(t => t.p !== p);
   s.calls = s.calls.filter(c => c !== p);
   if (p === s.turn) s.moveAfter = 0;
-  ev.push({ e: 'out', p, to });
   const left = alive(s);
   if (left.length < 2) {
     Object.assign(s, { debts: [], transfers: [], sales: [], calls: [], back: null });

@@ -16,7 +16,7 @@ export async function open(publicDir: string, version: string, pace = {}) {
     async setUp(code: string, design: string, seats: Partial<Seat>[], change: (s: State) => void) {
       const state = newGame(seats.length, 3); state.turn = 0; change(state);
       const full = seats.map((s, i): Seat => ({ name: '', kind: 'screen', skill: 'steady', token: i, auto: false, pad: -1, ...s, key: hash(`phone-${code}-${i}`) }));
-      await store.save({ game: { id: randomUUID(), code, status: 'playing', design, screen: hash('screen-' + code), seats: full, seed: 3, start: state, state, moves: 0, format: FORMAT } });
+      await store.save({ game: { id: randomUUID(), code, status: 'playing', design, screen: hash('screen-' + code), seats: full, seed: 3, start: state, state, moves: 0, format: FORMAT, room: { paused: '', asked: [] } } });
       return { screen: JSON.stringify({ code, key: 'screen-' + code }), phone: (i: number) => `phone-${code}-${i}` };
     },
   };
