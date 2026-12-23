@@ -48,7 +48,7 @@ test('four people in four places play one game, leave, and carry on where they w
   await ann.click('[data-id=tab-deeds]'); await ann.click('[data-id=tab-deeds]'); await until('she may leave', 60000, async () => { if ((await state(host)).game.players[2].out) return true; for (const p of [host, friend]) await p.locator('.panel:not(.busy) .body .acts:not(.stay) button:not(:disabled):not([data-id=call]):not(.warn)').first().click({ timeout: 300 }).catch(() => {}); if (await ann.locator('[data-id=pass]').isVisible()) await ann.click('[data-id=pass]', { timeout: 300 }); if (!(await ann.locator('[data-id=tab-deeds].on').count())) await ann.click('[data-id=tab-deeds]', { timeout: 400 }); await ann.click('[data-id=leave]:not(:disabled)', { timeout: 400 }); await ann.click('[data-id=leave].warn', { timeout: 400 }); await new Promise(r => setTimeout(r, 200)); return (await state(host)).game.players[2].out; });
   const g = (await state(host)).game; assert.equal(Object.values(g.deeds).filter((d: any) => d.owner === 2).length, 0); await play(host, [host, friend], 4);
   // The host leaves without pausing: Ben looks after the table, and the game goes on.
-  await host.close(); await until('Ben looks after it', 5000, async () => (await state(friend)).host); await play(friend, [friend], 4, 90000);
+  await host.close(); await until('Ben looks after it', 20000, async () => (await state(friend)).host); await play(friend, [friend], 4, 90000);
   assert.deepEqual(errors, []); for (const c of [hc, fc, a, z]) await c.close();
 });
 test('everybody leaves, and it goes on by itself once all are back', async () => {

@@ -122,8 +122,9 @@ export class Table {
   }
   /** Not here: their phone and screen are gone, or the big screen they share is. */
   private away(s: Pick<Seat, 'kind' | 'key'>) { return s.kind === 'phone' ? !this.here.has(s.key) : s.kind === 'screen' && !this.hosts.size; }
-  /** With no big screen hosting, the first player who is here looks after the table, until it is back. */
-  leads(seat: number) { return seat >= 0 && !this.hosts.size && seat === this.game.seats.findIndex(s => s.kind === 'phone' && this.here.has(s.key)); }
+  /** With no big screen hosting, the first player who is here, and still in the game if possible, looks after the table, until it is back. */
+  leads(seat: number) { return seat >= 0 && !this.hosts.size && seat === this.caretaker(); }
+  private caretaker() { const here = this.game.seats.flatMap((s, i) => (s.kind === 'phone' && this.here.has(s.key) ? [i] : [])); return here.find(i => this.plays(i)) ?? here[0]; }
   /** Without the host, a paused game goes on once every other player is here and has asked. One player alone cannot do that to somebody else. */
   private agreed(asked: number[]) {
     const { seats } = this.game, others = seats.flatMap((s, i) => (s.kind === 'phone' && this.plays(i) ? [i] : [])), people = seats.filter((s, i) => s.kind !== 'bot' && this.plays(i)).length;
