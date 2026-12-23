@@ -1,6 +1,6 @@
 {
-  "name": "lantern-quay",
-  "version": "0.1.0",
+  "name": "dodgy-investors",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -12,6 +12,7 @@
     "dev": "npm run build && npm start",
     "test": "node --test --test-force-exit --test-timeout=120000 test/*.test.ts",
     "typecheck": "tsc --noEmit",
+    "test:browser": "node scripts/browser.mjs",
     "simulate": "node scripts/simulate.ts"
   },
   "dependencies": {
@@ -23,6 +24,8 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
+    "@fontsource-variable/figtree": "^5.3.1",
+    "@fontsource-variable/josefin-sans": "^5.3.1",
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",

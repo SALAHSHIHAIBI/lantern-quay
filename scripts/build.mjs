@@ -1,17 +1,25 @@
+// Builds dist/: the server, the pages, and every design folder. Extra design folders can be named after the command, as the tests do.
 import { build } from 'esbuild';
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-const out = 'dist/public';
-mkdirSync(out, { recursive: true });
-// chrome85 covers Samsung and LG TVs from 2022 on.
-const web = { bundle: true, target: ['chrome85', 'safari15'], format: 'iife', minify: true, logLevel: 'warning' };
-await build({ ...web, entryPoints: { tv: 'src/tv/tv.ts', phone: 'src/phone/phone.ts' }, outdir: out, define: { LOCAL: 'false' } });
-await build({ ...web, entryPoints: { tv: 'src/tv/tv.css', phone: 'src/phone/phone.css' }, outdir: out });
-cpSync('src/tv/tv.html', `${out}/tv.html`); cpSync('src/phone/phone.html', `${out}/phone.html`);
-await build({ entryPoints: ['src/server/server.ts'], outfile: 'dist/server.mjs', bundle: true, platform: 'node', format: 'esm', target: 'node18', logLevel: 'warning',
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
+
+const VERSION = JSON.parse(readFileSync('package.json', 'utf8')).version, out = process.env.OUT ?? 'dist', web = join(out, 'public'), define = { VERSION: JSON.stringify(VERSION) };
+rmSync(out, { recursive: true, force: true }); mkdirSync(web, { recursive: true });
+const folders = [...readdirSync('src/designs').map(d => join('src/designs', d)), ...process.argv.slice(2)].filter(d => existsSync(join(d, 'words.ts')));
+const designs = folders.map(d => basename(d)).sort((a, b) => +(b === 'classic') - +(a === 'classic'));
+
+const { problems } = await import('../src/client/say.ts');
+for (const d of folders) {
+  const w = (await import('file://' + resolve(d, 'words.ts').replaceAll('\\', '/'))).default, bad = problems(w);
+  if (w.id !== basename(d)) bad.push(`its id is "${w.id}"`);
+  if (bad.length) { console.error(`Design ${d} is not complete:\n  ${bad.join('\n  ')}`); process.exit(1); }
+}
+const pages = { bundle: true, minify: true, target: ['chrome111', 'edge111', 'firefox115', 'safari16.4'], logLevel: 'warning', loader: { '.woff2': 'file', '.glb': 'file', '.webp': 'file' }, assetNames: 'assets/[name]-[hash]', publicPath: '/', define };
+const entries = Object.fromEntries(folders.flatMap(d => ['words', 'scene'].map(f => [`designs/${basename(d)}/${f}`, join(d, `${f}.ts`)])));
+await build({ ...pages, format: 'esm', splitting: true, chunkNames: 'chunks/[name]-[hash]', entryPoints: { screen: 'src/client/screen.ts', phone: 'src/client/phone.ts', ...entries }, outdir: web });
+await build({ ...pages, entryPoints: { screen: 'src/client/screen.css', phone: 'src/client/phone.css', ...Object.fromEntries(folders.map(d => [`designs/${basename(d)}/style`, join(d, 'style.css')])) }, outdir: web });
+for (const f of ['screen.html', 'phone.html', 'icon.svg']) copyFileSync(join('src/client', f), join(web, f));
+writeFileSync(join(web, 'designs.json'), JSON.stringify(designs));
+await build({ entryPoints: ['src/server/main.ts'], outfile: join(out, 'server.mjs'), bundle: true, platform: 'node', format: 'esm', target: 'node22', logLevel: 'warning', define, external: ['pg-native', '@electric-sql/pglite'],
   banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" } });
-// The same big screen with the table inside the page: one file, no server, no phones.
-const js = (await build({ ...web, minify: false, entryPoints: ['src/tv/tv.ts'], write: false, define: { LOCAL: 'true' } })).outputFiles[0].text.replaceAll('</script', '<\\/script');
-const css = readFileSync(`${out}/tv.css`, 'utf8');
-writeFileSync('dist/lantern-quay.html', readFileSync('src/tv/tv.html', 'utf8')
-  .replace('<link rel="stylesheet" href="/tv.css">', () => `<style>${css}</style>`).replace('<script src="/tv.js"></script>', () => `<script>${js}</script>`));
-console.log('Built dist/');
+console.log(`Built ${out}/ version ${VERSION} with ${designs.join(', ')}`);

@@ -1,4 +1,7 @@
 node_modules/
 dist/
+dist-test/
+test-results/
 saves/
 .work/
+*.tmp.mjs

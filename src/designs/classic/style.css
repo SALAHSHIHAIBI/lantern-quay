@@ -1,0 +1,6 @@
+@font-face { font-family: Josefin; src: url(@fontsource-variable/josefin-sans/files/josefin-sans-latin-wght-normal.woff2) format('woff2'); font-weight: 100 700; font-display: swap; }
+@font-face { font-family: Figtree; src: url(@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2) format('woff2'); font-weight: 300 900; font-display: swap; }
+:root {
+  --back: #14281f; --panel: #fbf7ea; --panel-2: #efe8d3; --ink: #1d2b25; --soft: #5f6b62; --line: #d5ccb2;
+  --main: #1d6b4a; --main-ink: #fff; --warn: #b3261e; --glow: #f2b51d; --font: Figtree, system-ui, sans-serif; --title: Josefin, Figtree, system-ui, sans-serif;
+}

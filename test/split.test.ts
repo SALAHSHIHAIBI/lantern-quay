@@ -1,0 +1,45 @@
+// Keeps the parts apart: the engine has no words, each folder uses only what it may, and every design is complete.
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { test } from 'node:test';
+import { problems } from '../src/client/say.ts';
+import classic from '../src/designs/classic/words.ts';
+import { CARDS } from '../src/engine/board.ts';
+import pond from './designs/pond/words.ts';
+
+const files = (d: string) => readdirSync(d, { recursive: true, withFileTypes: true }).filter(f => f.isFile() && f.name.endsWith('.ts')).map(f => join(f.parentPath, f.name));
+const imports = (f: string) => [...readFileSync(f, 'utf8').matchAll(/(?:from|import)\s*\(?\s*'([^']+)'/g)].map(m => m[1]);
+/** What each folder may use, besides itself. Packages are named in full. */
+const MAY: Record<string, string[]> = {
+  engine: [], table: ['engine'], server: ['table', 'engine', 'node:', 'ws', 'pg', '@electric-sql/pglite'],
+  client: ['table', 'engine', 'three', '@dimforge/rapier3d-compat', 'qrcode-generator'],
+  designs: ['client/contract.ts', 'client/three/parts.ts', 'client/say.ts', 'engine/board.ts', 'three'],
+};
+test('each folder uses only what it may', () => {
+  const bad: string[] = [];
+  for (const [folder, may] of Object.entries(MAY)) for (const f of files(join('src', folder))) for (const i of imports(f)) {
+    const to = i.startsWith('.') ? relative('src', resolve(dirname(f), i)).split(sep).join('/') : i, home = folder === 'designs' ? relative('src', f).split(sep).slice(0, 2).join('/') : folder;
+    if (!to.startsWith(home + '/') && !may.some(m => to === m || to.startsWith(m.endsWith(':') ? m : m + '/'))) bad.push(`${f} uses ${to}`);
+  }
+  assert.deepEqual(bad, []);
+});
+test('the engine and the table contain no currency, no names and no sentences', () => {
+  for (const f of [...files('src/engine'), ...files('src/table')]) {
+    const code = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/console\.error\(.*|throw new Error\(.*/g, '');
+    assert.ok(!/[£$€](?!\{)/.test(code), `${f} has a currency sign`);
+    for (const [, s] of code.matchAll(/'([^'\n]*)'/g)) assert.ok(s.includes('/') || !/\s\w+\s/.test(s) , `${f} has a sentence: ${s}`);
+    for (const w of [classic, pond]) for (const n of [...w.spaces, ...w.tokens.map(t => t.name)]) if (n.length > 4) assert.ok(!code.includes(`'${n}'`), `${f} names ${n}`);
+  }
+});
+test('every design has every name, card and message, and its cards state the amounts the engine uses', () => {
+  for (const w of [classic, pond]) {
+    assert.deepEqual(problems(w), []);
+    CARDS.forEach((deck, d) => deck.forEach((c, i) => {
+      const text = w.cards[d][i];
+      for (const n of 'n' in c ? [c.n] : c.k === 'repairs' ? [c.house, c.hotel] : []) assert.ok(new RegExp(`\\b${n}\\b`).test(text), `${w.id}: "${text}" should say ${n}`);
+      if (c.k === 'goto') assert.ok(text.includes(w.spaces[c.to]), `${w.id}: "${text}" should name ${w.spaces[c.to]}`);
+    }));
+  }
+  assert.ok(!JSON.stringify([pond.cards, pond.phrases, pond.errors]).match(/£|house|hotel|jail/i), 'the second design shares no wording with the first');
+});

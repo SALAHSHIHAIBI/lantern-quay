@@ -14,8 +14,8 @@ export type ToServer =
   | { m: 'shown'; seq: number }
   | { m: 'recent' };
 export type ToClient =
-  | { m: 'hosted'; code: string; key: string; url: string }
-  | { m: 'joined'; code: string; token: string }
+  | { m: 'hosted'; code: string; key: string; url: string; version: string }
+  | { m: 'joined'; code: string; token: string; version: string }
   /** `busy`: a big screen is still showing this, so a phone should hold its buttons back. */
   | { m: 'view'; v: View; busy: boolean }
   | { m: 'shown'; seq: number }

@@ -97,7 +97,7 @@ export function createApp(o: Options) {
       }
       if (c.ws.readyState !== 1) return;
       c.open = at; c.screen = true; at.clients.add(c);
-      send(c, { m: 'hosted', code: at.code, key, url: `${o.base}/join/${at.code}` });
+      send(c, { m: 'hosted', code: at.code, key, url: `${o.base}/join/${at.code}`, version: o.version });
       view(at, c); at.table.screen(c.n, true);
     } else if (msg?.m === 'join' && !t) {
       if (wrong.spent(c.address)) throw new TableError('slow-down');
@@ -108,7 +108,7 @@ export function createApp(o: Options) {
       if (c.ws.readyState !== 1) return;
       const token = known ? msg.token! : secret();
       c.open = at; c.key = scramble(token); at.clients.add(c);
-      send(c, { m: 'joined', token, code });
+      send(c, { m: 'joined', token, code, version: o.version });
       try { await at.table.join(msg.name, c.key); } catch (e) { at.clients.delete(c); c.open = null; throw e; }
     } else if (msg?.m === 'cmd' && t && msg.c && typeof msg.c === 'object') {
       const id = String(msg.id).slice(0, 64);

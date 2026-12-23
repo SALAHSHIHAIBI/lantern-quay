@@ -1,0 +1,70 @@
+// What every design must supply. The types make the build fail when anything is missing.
+// A design folder holds words.ts (used by phones and the big screen), scene.ts (3D, big screen only) and style.css.
+import type { Object3D, Scene, BufferGeometry, Material, Vector3 } from 'three';
+import type { ErrorCode } from '../table/protocol.ts';
+
+/** Game wording. {curly} parts are filled in: p, q = players, n = money, space, a, b, thing. */
+export type PhraseKey =
+  // What just happened
+  | 'e-turn' | 'e-call' | 'e-between' | 'e-dice' | 'e-double' | 'e-walk' | 'e-visit' | 'e-back' | 'e-jail' | 'e-go' | 'e-rent' | 'e-tax' | 'e-fine' | 'e-repairs' | 'e-interest'
+  | 'e-gain' | 'e-cost' | 'e-gift' | 'e-owe' | 'e-bought' | 'e-auctioned' | 'e-auction' | 'e-lot-auction' | 'e-bid' | 'e-pass' | 'e-unsold' | 'e-lot-unsold' | 'e-claim' | 'e-want'
+  | 'e-won' | 'e-build' | 'e-build-hotel' | 'e-sell' | 'e-strip' | 'e-mortgage' | 'e-unmortgage' | 'e-offer' | 'e-traded' | 'e-refused'
+  | 'e-free-doubles' | 'e-free-fine' | 'e-free-card' | 'e-stay' | 'e-out' | 'e-out-bank' | 'e-over'
+  // Things
+  | 'house' | 'hotel' | 'pass-card' | 'bank' | 'mortgaged' | 'full-set' | 'others'
+  // What an amount is for
+  | 'w-go' | 'w-fine' | 'w-rent' | 'w-tax' | 'w-card' | 'w-repairs' | 'w-mortgage'
+  // A deed
+  | 'd-rent' | 'd-set' | 'd-houses' | 'd-hotel' | 'd-station' | 'd-utility' | 'd-utility-n' | 'd-build' | 'd-mortgage' | 'd-price' | 'd-owner' | 'd-unowned'
+  // A player's choices: titles, hints and buttons
+  | 't-roll' | 't-again' | 't-jail' | 'h-jail' | 't-manage' | 't-manage-jail' | 't-buy' | 'h-short' | 't-auction' | 't-lot-auction' | 'h-bid' | 'h-no-bid' | 't-claim' | 'h-claim' | 't-place'
+  | 't-transfer' | 'h-transfer' | 't-debt' | 'h-debt' | 't-between' | 'h-between' | 't-out' | 'h-out' | 't-win' | 't-lose' | 'h-build' | 'h-no-deeds' | 'h-stock'
+  | 'b-roll' | 'b-try' | 'b-fine' | 'b-pass-card' | 'b-buy' | 'b-decline' | 'b-build' | 'b-hotel' | 'b-sell' | 'b-strip' | 'b-mortgage' | 'b-unmortgage' | 'b-want' | 'b-skip'
+  | 'b-keep' | 'b-lift' | 'b-end' | 'b-call' | 'b-done' | 'b-give-up'
+  | 's-jail' | 's-out';
+export interface TokenLook { name: string; color: string; /** Dark or light, whichever reads on `color`. */ ink: string; /** The inside of an <svg viewBox="0 0 24 24">. */ icon: string }
+export type SoundName = 'dice' | 'step' | 'gain' | 'pay' | 'card' | 'build' | 'turn' | 'jail' | 'bid' | 'win';
+/** [pitch in Hz, start in seconds, length in seconds, shape, loudness from 0 to 1] */
+export type Note = [number, number, number, OscillatorType?, number?];
+
+export interface Words {
+  id: string; title: string; tagline: string;
+  money(n: number): string;
+  /** In board order. */
+  spaces: string[]; groups: { name: string; color: string }[]; kinds: { station: string; utility: string; stationColor: string; utilityColor: string };
+  decks: { name: string; color: string }[]; cards: string[][]; tokens: TokenLook[];
+  phrases: Record<PhraseKey, string>; errors: Record<ErrorCode, string>; sounds: Record<SoundName, Note[]>;
+}
+
+/** An area on the board. `turn` is which way someone standing there faces, in radians. */
+export interface Place { x: number; y: number; z: number; w: number; d: number; turn: number }
+export interface Shot { from: [number, number, number]; at: [number, number, number] }
+export interface Model { geometry: BufferGeometry; material: Material }
+export interface Look {
+  /** Puts the board, its surroundings and its lights in the scene. */
+  build(scene: Scene, sharp: boolean): Promise<void> | void;
+  /** Where pieces stand on a space, and where players in jail stand. */
+  stand(space: number, jail: boolean): Place;
+  /** The whole space, for highlights and for pressing on it. */
+  area(space: number): Place;
+  token(i: number): Object3D;
+  /** Where building number k (0-3) of a space goes. A hotel goes at `hotel`. */
+  site(space: number, k: number | 'hotel'): Place;
+  house: Model; hotel: Model;
+  /** Shows who owns a space, tinted in their colour. */
+  marker: Model; markerAt(space: number): Place;
+  dice: {
+    make(): Object3D; size: number;
+    /** Which way each face points on the model, from 1 to 6. */
+    faces: Vector3[];
+    tray: Place; gravity: number; bounce: number;
+  };
+  /** One step of a journey. `t` goes from 0 to 1. */
+  step(token: Object3D, from: Vector3, to: Vector3, t: number, lift: number): void;
+  stepMs: number;
+  /** The corners the resting camera must keep in view, and its direction. */
+  corners: [number, number, number][]; angle: [number, number, number];
+  /** How far the camera sits from a piece it follows. */
+  follow: number;
+}
+export type MakeLook = (words: Words) => Look | Promise<Look>;

@@ -1,0 +1,5 @@
+// Builds the game with the throwaway second design, then plays it in a browser.
+import { execFileSync } from 'node:child_process';
+const run = (args, env = {}) => execFileSync(process.execPath, args, { stdio: 'inherit', env: { ...process.env, ...env } });
+run(['scripts/build.mjs', 'test/designs/pond'], { OUT: 'dist-test' });
+run(['--test', '--test-force-exit', '--test-timeout=180000', 'test/browser/play.test.ts']);
