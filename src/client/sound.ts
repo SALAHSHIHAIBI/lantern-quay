@@ -1,19 +1,19 @@
 // Everything this screen plays: recordings when the design has them, its notes when it does not.
-// Two volumes, music and effects, each remembered in this browser.
+// Three volumes, music, effects and voices, each remembered in this browser. Music makes room while someone speaks.
 import type { Note, SoundName, Sounds, TouchName, Words } from './contract.ts';
 import { store } from './link.ts';
 
 export const LEVELS = ['off', 'low', 'medium', 'high'] as const;
 export type Level = (typeof LEVELS)[number];
-export const PARTS = ['music', 'effects'] as const;
+export const PARTS = ['music', 'effects', 'voices'] as const;
 export type Part = (typeof PARTS)[number];
-const GAIN: Record<Level, number> = { off: 0, low: 0.3, medium: 0.6, high: 1 }, LOUD: Record<Part, number> = { music: 0.35, effects: 1 };
-const FIRST: Record<Part, Level> = { music: 'low', effects: 'medium' };
+const GAIN: Record<Level, number> = { off: 0, low: 0.3, medium: 0.6, high: 1 }, LOUD: Record<Part, number> = { music: 0.35, effects: 1, voices: 1.6 };
+const FIRST: Record<Part, Level> = { music: 'low', effects: 'medium', voices: 'medium' };
 
 const NONE: Sounds = {};
-let ctx: AudioContext | null = null, notes: Words['sounds'] | null = null, files: Sounds = NONE, music: { stop(): void } | null = null, wanted = false, turn = 0;
-let out: GainNode; const bus = {} as Record<Part, GainNode>, loaded = new Map<string, Promise<AudioBuffer | null>>();
-/** Only the screen that opened the table plays music by itself. Several screens can stand in one room. */
+let ctx: AudioContext | null = null, notes: Words['sounds'] | null = null, files: Sounds = NONE, music: { stop(): void } | null = null, talk: AudioBufferSourceNode | null = null, wanted = false, turn = 0;
+let out: GainNode, duck: GainNode; const bus = {} as Record<Part, GainNode>, loaded = new Map<string, Promise<AudioBuffer | null>>();
+/** Only the screen that opened the table plays music and talks by itself. Several screens can stand in one room. */
 let leads = false;
 
 const levelOf = (p: Part): Level => LEVELS.find(l => l === store.get(`vol-${p}`)) ?? (p === 'effects' || leads ? FIRST[p] : 'off');
@@ -23,7 +23,7 @@ export const sound = {
   level: levelOf,
   /** The next louder setting, and off after the loudest. */
   next(p: Part) { store.set(`vol-${p}`, LEVELS[(LEVELS.indexOf(levelOf(p)) + 1) % LEVELS.length]); mix(); },
-  has: (p: Part) => p === 'effects' || !!files.music?.length,
+  has: (p: Part) => p === 'effects' || !!(p === 'music' ? files.music?.length : files.talk),
 };
 function mix() {
   if (!ctx) return; const t = ctx.currentTime; out.gain.setTargetAtTime(sound.on ? 1 : 0, t, 0.03);
@@ -39,8 +39,8 @@ export function lead(yes: boolean) { if (leads === yes) return; leads = yes; mix
 export function wake() {
   try {
     if (!ctx) {
-      ctx = new AudioContext(); out = ctx.createGain(); const limit = ctx.createDynamicsCompressor(); limit.threshold.value = -8; out.connect(limit).connect(ctx.destination);
-      for (const p of PARTS) bus[p] = ctx.createGain(); bus.music.connect(out); bus.effects.connect(out); mix(); ready();
+      ctx = new AudioContext(); out = ctx.createGain(); duck = ctx.createGain(); const limit = ctx.createDynamicsCompressor(); limit.threshold.value = -8; out.connect(limit).connect(ctx.destination);
+      for (const p of PARTS) bus[p] = ctx.createGain(); bus.music.connect(duck).connect(out); bus.effects.connect(out); bus.voices.connect(out); mix(); ready();
     }
     void ctx.resume();
   } catch { /* no audio here */ }
@@ -76,6 +76,26 @@ function startMusic(k = Number(store.get('track')) || 0) {
     now.s.onended = () => { if (over) return; music = null; if (wanted) startMusic(k + 1); };
   });
 }
+
+// ---- Voices ----
+let chat = 0, speaking = false;
+/** Whether the commentators may talk here, whether one is talking, and the time in seconds, which stands still while there is no sound. */
+export const voices = { get on() { return !!ctx && ctx.state === 'running' && sound.on && !!files.talk && levelOf('voices') !== 'off'; }, get busy() { return speaking; }, get now() { return ctx?.currentTime ?? 0; } };
+/** Says a few recordings one after another. `hush` ends them early, and a new exchange replaces an old one. It tells when the last word was spoken, or null when it was cut short. */
+export async function speak(urls: string[]): Promise<number | null> {
+  if (!voices.on) return null; hush(); const me = chat; speaking = true;
+  try {
+    const all = urls.map(load);
+    for (const [k, one] of all.entries()) {
+      const asked = voices.now, b = await one; if (me !== chat) return null; if (!b || (!k && voices.now - asked > 1.5)) return voices.now;
+      const { s } = start(b, bus.voices, 1, k ? 0.25 : 0); talk = s; duck.gain.setTargetAtTime(0.3, voices.now, 0.08);
+      await new Promise<void>(done => { s.onended = () => done(); }); if (me !== chat) return null;
+    }
+    return voices.now;
+  } finally { for (const u of urls) loaded.delete(u); if (me === chat) quiet(); }
+}
+function quiet() { talk = null; speaking = false; duck?.gain.setTargetAtTime(1, voices.now, 0.4); }
+export function hush() { chat++; talk?.stop(); quiet(); }
 
 // ---- Notes, for a sound that has no recording ----
 function tones(name: SoundName | TouchName, vol: number) { const list = notes![name]; if (list) tune(list, vol); else { const [loud, pitch] = KNOCKS[name as TouchName]; knock(loud * vol, pitch); } }

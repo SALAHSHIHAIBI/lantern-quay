@@ -49,7 +49,17 @@ export interface Sounds {
   effects?: Partial<Record<SoundName | TouchName, { files: string[]; loud?: number; together?: boolean }>>;
   /** Played one after another, quietly, for as long as the table is open. */
   music?: { name: string; file: string }[];
+  talk?: Talk;
 }
+/** What commentators speak about: only the big moments, so that they stay welcome. */
+export const MOMENTS = ['jail', 'set', 'rent', 'hotel', 'out', 'over'] as const;
+export type Moment = (typeof MOMENTS)[number];
+/** `who` is a place in `names`. */
+export interface Line { who: number; text: string }
+/** Commentators. Each entry is a short exchange: one line, or a few that answer each other. The recordings are in the design's talk folder. */
+export interface Talk { names: string[]; any: Partial<Record<Moment, Line[][]>>; /** For one piece, in the order of `tokens`. */ own?: Partial<Record<Moment, Line[][]>>[] }
+/** The name of a line's recording. It comes from the words, so a changed line can never play an old recording. */
+export function clip(l: Line) { let h = 2166136261; for (const c of `${l.who}${l.text}`) h = Math.imul(h ^ c.codePointAt(0)!, 16777619); return `${(h >>> 0).toString(36)}.mp3`; }
 
 /** An area on the board. `turn` is which way someone standing there faces, in radians. */
 export interface Place { x: number; y: number; z: number; w: number; d: number; turn: number }

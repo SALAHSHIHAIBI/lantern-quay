@@ -1,0 +1,33 @@
+// The commentators: which moments they notice, when they keep quiet, and that every line they can say has its recording.
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync } from 'node:fs';
+import { test } from 'node:test';
+import { MOMENTS, clip, type Line } from '../src/client/contract.ts';
+import { Chooser, Story } from '../src/client/story.ts';
+import talk from '../src/designs/classic/talk.ts';
+import { groupSpaces } from '../src/engine/board.ts';
+import { newGame } from '../src/engine/engine.ts';
+import type { Event } from '../src/engine/types.ts';
+
+const lines = (): Line[] => [talk.any, ...talk.own!].flatMap(x => Object.values(x)).flat(2);
+test('every line has its recording, and every recording its line', () => {
+  const want = new Set(lines().map(clip)); assert.equal(want.size, new Set(lines().map(l => `${l.who}${l.text}`)).size);
+  assert.deepEqual([...want].filter(f => !existsSync(`src/designs/classic/talk/${f}`)), []);
+  assert.deepEqual(readdirSync('src/designs/classic/talk').filter(f => f.endsWith('.mp3') && !want.has(f)), []);
+  for (const m of MOMENTS) assert.ok(talk.any[m]?.length || talk.own!.every(o => o[m]?.length), `nothing to say about ${m}`);
+  assert.equal(talk.own!.length, 8);
+});
+test('only the big moments are noticed, and a set only once', () => {
+  const s = newGame(3, 1), g = groupSpaces(1), story = new Story(), rent = (amount: number): Event => ({ e: 'pay', from: 0, to: 1, amount, why: 'rent', space: 30 });
+  assert.equal(story.see({ e: 'turn', p: 0 }, s), null); assert.equal(story.see(rent(26), s), null); assert.deepEqual(story.see(rent(400), s), { when: 'rent', p: 0 });
+  s.players[0].cash = 40; assert.equal(story.see(rent(60), s)?.when, 'rent', 'a small rent hurts somebody with little left');
+  for (const d of g) s.deeds[d] = { owner: 1, level: 0, mortgaged: false };
+  assert.deepEqual(story.see({ e: 'traded', from: 0, to: 1 }, s), { when: 'set', p: 1 }); assert.equal(story.see({ e: 'traded', from: 0, to: 1 }, s), null, 'the set is old news');
+  assert.equal(story.see({ e: 'build', p: 1, space: g[0] }, s), null); s.deeds[g[0]].level = 5; assert.equal(story.see({ e: 'build', p: 1, space: g[0] }, s)?.when, 'hotel');
+  assert.equal(story.see({ e: 'move', p: 2, from: 30, to: 10, how: 'jail' }, s)?.when, 'jail'); assert.equal(story.see({ e: 'over', winner: 1 }, s)?.when, 'over');
+});
+test('they do not talk over each other, leave pauses, and do not repeat a line soon', () => {
+  const c = new Chooser(talk); assert.ok(c.pick('jail', 5, 10, false)); assert.equal(c.pick('jail', 5, 10, true), null); assert.ok(c.pick('over', 5, 10, true), 'the end of the game cannot wait');
+  c.done(100); assert.equal(c.pick('hotel', -1, 102, false), null); assert.ok(c.pick('hotel', -1, 110, false));
+  const n = talk.any.rent!.length, heard = Array.from({ length: n + 1 }, (_, i) => c.pick('rent', -1, 200 + i * 60, false)); assert.equal(new Set(heard.slice(0, n)).size, n); assert.equal(heard[n], null); assert.ok(c.pick('rent', -1, 9999, false));
+});

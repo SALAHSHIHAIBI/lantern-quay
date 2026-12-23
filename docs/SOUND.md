@@ -1,6 +1,6 @@
 # Where sound plugs in
 
-Sound belongs to a design. Its `sounds.ts` lists recordings for the moments below and music. All of it is optional: a moment without a recording plays the short notes in `words.ts`. `src/client/sound.ts` plays everything through two volumes: music and effects. Settings in the menu changes them, and each browser remembers its own. Where every recording comes from is in `src/designs/classic/audio/SOURCES.md`.
+Sound belongs to a design. Its `sounds.ts` lists recordings for the moments below, music, and what commentators say. All of it is optional: a moment without a recording plays the short notes in `words.ts`. `src/client/sound.ts` plays everything through three volumes: music, effects and voices. Settings in the menu changes them, and each browser remembers its own. Where every recording comes from is in `src/designs/classic/audio/SOURCES.md` and `src/designs/classic/talk/README.md`.
 
 ## Moments with a sound
 
@@ -27,10 +27,10 @@ Sound belongs to a design. Its `sounds.ts` lists recordings for the moments belo
 
 ## Voices and commentary
 
-There are none yet. These are the places to start:
-
-- `showEvent` in `screen.ts` is the one place that goes through what happened, in order, one thing at a time. `describe()` in `say.ts` gives the sentence on the screen for each event.
-- `line.on` in `screen.ts` hears the line-up before a game: `land`, `picture` and `sure`. `alias` and `past` in the design's `tokens` say who a piece is.
+- Commentators speak only at the big moments in `MOMENTS`. A design's `talk.ts` holds short exchanges for each: `any` for everybody, `own` for one piece. The recording of a line is `talk/<clip(line)>`, a name made from its words, so a changed line needs a new recording. `test/story.test.ts` finds missing and forgotten ones.
+- `Story` in `story.ts` follows the events and says what is worth a word. `Chooser` picks the words, leaves pauses, and does not repeat a line for twenty minutes. Neither touches the page, so both are tested without a browser.
+- `comment()` in `screen.ts` joins them to `speak()`. Players are called by their piece, because the recordings are made beforehand.
+- `line.on` in `screen.ts` hears the line-up before a game: `land`, `picture` and `sure`. Commentators could introduce people there.
 - `remark()` in `screen.ts` picks what a computer player says, from `remarks` in the design's words. Every screen picks the same line. `board.speak()` shows it.
 
 ## Rules to keep
@@ -39,5 +39,5 @@ There are none yet. These are the places to start:
 - Skip ends whatever is being shown. While `skipping` or `hurry` is set, start nothing long, and stop what is playing when `skip(true)` is called.
 - Pace changes how long things take (1, 1.6 or 2.6 times as fast), so a long sound should be able to end early.
 - Browsers allow sound only after a press. `wake()` is called on every press.
-- Several screens can stand in one room. Music starts off everywhere except on the screen that opened the table (`lead`), and any voice should do the same. The board inside a phone's page never has music.
-- A design may not import from `sound.ts`: it supplies names, notes and files, and the client plays them. `test/split.test.ts` checks this.
+- Several screens can stand in one room. Music and voices start off everywhere except on the screen that opened the table (`lead`). The board inside a phone's page never has either.
+- A design may not import from `sound.ts`: it supplies names, notes, words and files, and the client plays them. `test/split.test.ts` checks this.

@@ -3,7 +3,7 @@ import { actor, deedsOf, ownsGroup, worth } from '../engine/engine.ts';
 import type { Event, Phase, Side } from '../engine/types.ts';
 import type { RecentGame, ToClient } from '../table/protocol.ts';
 import { PACES, type Command, type Pace, type View } from '../table/table.ts';
-import type { RemarkKey, SceneModule, Words } from './contract.ts';
+import { clip, type RemarkKey, type SceneModule, type Words } from './contract.ts';
 import { listen, moveFocus } from './input.ts';
 import { Link, designFile, loadSounds, loadWords, myGames, redeem, store } from './link.ts';
 import { Panel, deedCard } from './panel.ts';
@@ -12,7 +12,8 @@ import { Picker } from './pick.ts';
 import type { Lineup } from './three/cast.ts';
 import { badge, chip, describe, esc, nameOf, say } from './say.ts';
 import { answer, gameList, gone, isPhone, knockList, linkCard, privateLink, qr, roomCard, seatList, shareCard, upToDate } from './shared.ts';
-import { PARTS, lead, play, playMusic, sound, tune, useSounds, wake, type Part } from './sound.ts';
+import { PARTS, hush, lead, play, playMusic, sound, speak, tune, useSounds, voices, wake, type Part } from './sound.ts';
+import { Chooser, Story, type Cue } from './story.ts';
 import { Board3D } from './three/board.ts';
 import { MOTIONS, type Motion, type Stage } from './three/stage.ts';
 import { Table3D } from './three/table3d.ts';
@@ -54,7 +55,7 @@ const born = Date.now();
 function reload() { const again = () => { if (!document.hidden) location.reload(); }; document.addEventListener('visibilitychange', again); setTimeout(again, Math.max(500, 5000 - (Date.now() - born))); }
 async function design(id: string) {
   if (words?.id === id && board && shown === `${id}${flat}`) return;
-  words = await loadWords(id); document.title = words.title; useSounds(words, await loadSounds(id)); local.w = words; board?.stop(); board = null; pieces = ''; shown = `${id}${flat}`; $('whole').hidden = true;
+  words = await loadWords(id); document.title = words.title; { const s = await loadSounds(id); useSounds(words, s); chooser = s.talk && !inside ? new Chooser(s.talk) : null; } local.w = words; board?.stop(); board = null; pieces = ''; shown = `${id}${flat}`; $('whole').hidden = true;
   const old = $('board'), el = old.cloneNode() as HTMLCanvasElement; old.replaceWith(el);
   // The dice on the board can be picked up and thrown as well. Then it is not a turn of the table, or a press on a space.
   let grabbed = false; el.addEventListener('pointerdown', e => { grabbed = !e.button && !busy && !menuOpen && local.rolls && !!board?.onDice(e.clientX, e.clientY); if (grabbed) { e.stopImmediatePropagation(); local.hand.start(e); } });
@@ -93,14 +94,21 @@ async function showTrade(v: View, t: Extract<Phase, { k: 'trade' }>) {
 }
 /** Computer players have opinions: one remark a turn at most, only about things that matter to them, and the game never waits for it. Every screen picks the same one. */
 function remark(v: View, p: number, k: RemarkKey) { const list = words.remarks?.[k]; if (said || !list?.length || p < 0 || v.seats[p].kind !== 'bot' || skipping || hurry) return; said = true; board?.speak(p, list[(v.moves + p) % list.length]); }
+// The commentators. The game never waits for them, and they only talk where their volume is up: at first, that is the screen that opened the table.
+let story = new Story(), chooser: Chooser | null = null;
+function comment(cue: Cue | null, piece: number) {
+  if (!cue || !chooser || skipping || hurry || !voices.on) return; const lines = chooser.pick(cue.when, piece, voices.now, voices.busy); if (!lines) return;
+  const ch = chooser; void speak(lines.map(l => designFile(words.id, `talk/${clip(l)}`))).then(at => { if (at !== null) ch.done(at); });
+}
 /** Straight to the next turn. Only on this screen: others see everything in their own time. */
-function skip(on: boolean) { skipping = on; if (on) { skipped = true; $('trade').hidden = true; } board?.jump(on || hurry || asleep); $('skip').classList.toggle('on', on); $('skip').textContent = on ? 'Skipping this turn' : 'Skip'; }
+function skip(on: boolean) { skipping = on; if (on) { skipped = true; hush(); $('trade').hidden = true; } board?.jump(on || hurry || asleep); $('skip').classList.toggle('on', on); $('skip').textContent = on ? 'Skipping this turn' : 'Skip'; }
 /** This screen has fallen behind the others, so catch up. */
 function keepUp(v: View) { const behind = queue.filter(q => q.events.length).length; hurry = behind > 2; if (board) { board.speed = SPEED[v.room.pace ?? 'relaxed'] * (behind > 1 ? 1.8 : 1); board.jump(skipping || hurry || asleep); } }
 
 async function showEvent(e: Event, v: View, before: View | null, row: number) {
   const s = v.game!, who = names(v), b = board, text = describe(words, e, who, s); if (e.e === 'turn') { said = false; built = 0; if (skipping) skip(false); } keepUp(v);
   if (e.e !== 'card') headline(text); if (!['turn', 'dice', 'bid', 'pass', 'between'].includes(e.e)) feed(text);
+  if (chooser) { const cue = story.see(e, s); comment(cue, v.seats[cue?.p ?? -1]?.token ?? -1); }
   switch (e.e) {
     case 'turn': mark(e.p); play('turn'); void b?.focus(e.p); await wait(1200); return;
     case 'dice': await b?.roll(e.p, e.dice, v.moves * 7919 + v.code.charCodeAt(0) * 31 + v.code.charCodeAt(3), e.how); return;
@@ -127,7 +135,7 @@ async function pump() {
     const v = queue.shift()!;
     try {
       await design(v.design);
-      if (v.game) { const fresh = !view?.game; $('lobby').hidden = true; crew(v); if (fresh || !cash.length) cash = v.game.players.map(p => p.cash); if (fresh) { view = v; fit(); } if (queue.length > 8) v.events = []; if (v.events.length) { if (view && mine(view) >= 0 && mine(view) === mine(v)) $('local').classList.add('busy'); else $('local').hidden = true; $('away').hidden = true; $('skip').hidden = false; since = Date.now(); const before = view; for (const [k, e] of v.events.entries()) await showEvent(e, v, before, k && v.events[k - 1].e === 'pay' && e.e === 'pay' ? k : 0); } }
+      if (v.game) { const fresh = !view?.game; $('lobby').hidden = true; crew(v); if (fresh || !cash.length) cash = v.game.players.map(p => p.cash); if (fresh) { story = new Story(); view = v; fit(); } if (queue.length > 8) v.events = []; if (v.events.length) { if (view && mine(view) >= 0 && mine(view) === mine(v)) $('local').classList.add('busy'); else $('local').hidden = true; $('away').hidden = true; $('skip').hidden = false; since = Date.now(); const before = view; for (const [k, e] of v.events.entries()) await showEvent(e, v, before, k && v.events[k - 1].e === 'pay' && e.e === 'pay' ? k : 0); } }
       view = v; if (!queue.length || v.events.length) render(v);
     } catch (e) { console.error(e); }
     // `idle` keeps a screen that skips, or shows less, from hurrying the others.
@@ -241,7 +249,7 @@ function menu() {
   const back = '<div class="two"><button data-m="back">Back</button><button data-m="close" class="main">Done</button></div>', host = g && !over && v.host;
   if (sheet === 'settings') {
     const row = (m: string, name: string, now: string, more = '') => `<button data-m="${m}" ${more} class="set"><span>${name}</span><b>${now}</b></button>`;
-    const part: Record<Part, string> = { music: 'Music', effects: 'Sound effects' };
+    const part: Record<Part, string> = { music: 'Music', effects: 'Sound effects', voices: 'Commentators' };
     el.innerHTML = `<div><h2>Settings</h2>${row('mute', 'Sound', sound.on ? 'On' : 'Off')}${PARTS.filter(sound.has).map(p => row('vol', part[p], cap(sound.level(p)), `data-p="${p}" ${sound.on ? '' : 'disabled'}`)).join('')}${hasSolid ? row('look', 'View', flat ? '2D' : '3D') : ''}${row('motion', 'Animations', cap(motion))}${row('full', 'Full screen', document.fullscreenElement ? 'On' : 'Off')}${v.host ? `<h3>For everyone</h3>${row('pace', 'Pace', cap(v.room.pace ?? 'relaxed'))}${row('trades', 'Agreed trades', v.room.trades === 'side' ? 'At the side' : 'Pause to show')}` : ''}${back}</div>`; return;
   }
   if (sheet === 'game') { el.innerHTML = `<div><h2>Players and game</h2>${seats}${host ? '<h3>For everyone</h3><button data-m="restart">Restart with the same players</button><button class="warn" data-m="end">Stop this game</button><small>A stopped game can be picked up again for a day.</small>' : ''}${back}</div>`; return; }
