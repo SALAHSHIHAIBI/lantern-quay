@@ -91,7 +91,7 @@ export class Store {
     return {
       id: g.id, code: g.code, status: g.status, design: g.design, screen: g.screen_key, seed: Number(g.seed), start: g.start_state as State | null, state: g.state as State | null, moves: g.moves, format: g.format,
       // A game nobody has touched for a while waits for its players, also when the server was restarted in between.
-      room: g.room?.paused ? g.room : { paused: g.status === 'playing' && Date.now() - new Date(g.played_at).getTime() > IDLE ? 'left' : '', asked: [] },
+      room: g.room?.paused ? g.room : { ...g.room, paused: g.status === 'playing' && Date.now() - new Date(g.played_at).getTime() > IDLE ? 'left' : '', asked: [] },
       seats: rows.map(p => ({ name: p.name, kind: p.kind, skill: p.skill, key: p.seat_key, token: p.token, auto: p.auto, pad: p.pad })),
     };
   }

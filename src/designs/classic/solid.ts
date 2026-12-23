@@ -46,10 +46,17 @@ export async function solid(words: Words): Promise<SolidLook> {
   const lift = (g: G) => { const w = 0.21, d = 0.21; void g; return [box(w, 0.17, d, '#2c9c5a'), tint(wedge([-0.13, 0.17, 0.13, 0.17, 0, 0.31], 0.23, 0.006), '#14532f'), box(0.035, 0.1, 0.035, '#8f4a35', 0.06, 0.22, -0.04), box(0.05, 0.09, 0.012, '#ffe9a8', 0.045, 0.05, 0.104), box(0.045, 0.1, 0.012, '#5b3a1c', -0.045, 0, 0.104)]; };
   const house = join(lift(new BoxGeometry())), hotel = join([box(0.66, 0.5, 0.25, '#c42b22'), box(0.72, 0.045, 0.31, '#7d1712', 0, 0.5), box(0.4, 0.12, 0.17, '#c42b22', 0, 0.545), box(0.44, 0.03, 0.21, '#7d1712', 0, 0.665), ...[0.08, 0.23, 0.38].flatMap(y => [-0.24, -0.12, 0, 0.12, 0.24].map(x => box(0.06, 0.085, 0.262, '#ffe9a8', x, y))), box(0.16, 0.03, 0.12, BRASS, 0, 0.14, 0.16)]);
   const flagpole = join([box(0.74, 0.07, 0.13, '#fff'), rod(0.016, 0.62, '#fff', 0.33, 0.05, 0), ball(0.03, '#fff', 0.33, 0.69), tint(wedge([0.33, 0.66, 0.33, 0.4, 0.02, 0.53], 0.012, 0.004), '#fff')], { roughness: 0.4 });
-  const paper = new MeshStandardMaterial({ color: '#efe7d0', roughness: 0.8 }), faces = new Map<string, Material>(), sheet = new BoxGeometry(1, 0.03, 1.4), wide = new BoxGeometry(1.7, 0.035, 1.05);
+  const paper = new MeshStandardMaterial({ color: '#efe7d0', roughness: 0.8 }), faces = new Map<string, Material>(), wide = new BoxGeometry(1.7, 0.035, 1.05);
   const faced = (g: BoxGeometry, top: Material, under: Material = paper) => { const m = new Mesh(g, [paper, paper, top, under, paper, paper]); m.castShadow = true; m.receiveShadow = true; return m; };
   const picture = (key: string, w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, rough = 0.6) => { let m = faces.get(key); if (!m) { m = new MeshStandardMaterial({ map: canvas(w, h, draw), roughness: rough }); faces.set(key, m); } return m; };
   const deck = (d: number): Place => ({ x: (d ? 1 : -1) * 3.12, y: TOP + 0.31, z: -2.95, w: 1.7, d: 1.05, turn: 0 }), back = (d: number) => picture(`back${d}`, 512, 316, c => { c.fillStyle = words.decks[d].color; c.fillRect(0, 0, 512, 316); c.strokeStyle = '#fff'; c.lineWidth = 6; c.strokeRect(18, 18, 476, 280); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; mark(c, words.decks[d].name.toUpperCase(), 256, 165, 92, 420); });
+  // All deeds share one picture, so that a table full of them stays cheap to draw.
+  const list = BOARD.flatMap((b, i) => ('price' in b ? [i] : [])), CW = 300, CH = 420, sheet = new MeshStandardMaterial({ roughness: 0.6 });
+  const deed = (i: number) => {
+    sheet.map ??= canvas(CW * 7, CH * 4, c => list.forEach((k, n) => { c.save(); c.translate((n % 7) * CW, Math.floor(n / 7) * CH); c.scale(CW / 360, CH / 504); drawDeed(c, k, words); c.restore(); }));
+    const n = list.indexOf(i), g = new BoxGeometry(1, 0.03, 1.4), uv = g.attributes.uv; for (let k = 0; k < uv.count; k++) { const top = k >= 8 && k < 12, u = top ? uv.getX(k) : 0.02, v = top ? uv.getY(k) : 0.02; uv.setXY(k, ((n % 7) + u) / 7, 1 - (Math.floor(n / 7) + 1 - v) / 4); }
+    const m = new Mesh(g, sheet); m.receiveShadow = true; return m;
+  };
   const felts = { x: 0, y: TOP + 0.03, z: 0.95, w: 7.9, h: 0, d: 5.7 };
   return {
     async build(scene, sharp) {
@@ -88,13 +95,15 @@ export async function solid(words: Words): Promise<SolidLook> {
     step() {}, stepMs: 400, corners: [[-6.45, 0, -6.4], [6.45, 0, -6.4], [-6.45, 0, 6.4], [6.45, 0, 6.4], [-5, 0.3, -8.9], [5, 0.3, -8.9], [-5, 0, 8.7], [5, 0, 8.7]], angle: [0, 0.86, 1], follow: 14,
     felt: felts, solids: [0, 1].map(d => { const s = deck(d); return { x: s.x, y: TOP, z: s.z, w: 1.75, h: 0.34, d: 1.1 }; }), deck, seat, plaque, standAt: z => (z < 0 ? -1.28 : -0.83),
     note: { geometry: new BoxGeometry(0.34, 0.02, 0.7), w: 0.34, thick: 0.022, material: v => new MeshStandardMaterial({ roughness: 0.75, map: canvas(128, 256, c => { const ink = '#2b3a33'; c.fillStyle = NOTE_COLORS[v]; c.fillRect(0, 0, 128, 256); c.strokeStyle = ink; c.lineWidth = 3; c.strokeRect(9, 9, 110, 238); c.globalAlpha = 0.35; for (const r of [48, 40, 32]) { c.beginPath(); c.ellipse(64, 128, r * 0.95, r * 1.35, 0, 0, 7); c.stroke(); } c.globalAlpha = 1; c.fillStyle = ink; c.textAlign = 'center'; c.textBaseline = 'middle'; mark(c, String(v), 64, 134, 62, 84); mark(c, String(v), 64, 38, 30, 90); mark(c, String(v), 64, 224, 30, 90); }) }) },
-    deed: i => faced(sheet, picture(`deed${i}`, 360, 504, c => {
-      const b = BOARD[i], color = b.kind === 'street' ? words.groups[b.group].color : b.kind === 'station' ? words.kinds.stationColor : words.kinds.utilityColor; c.fillStyle = PAPER; c.fillRect(0, 0, 360, 504); c.fillStyle = color; c.fillRect(18, 18, 324, 150); c.strokeStyle = INK; c.lineWidth = 5; c.strokeRect(18, 18, 324, 468); c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
-      const lines = words.spaces[i].toUpperCase().split(' '); c.fillStyle = '#fff'; c.strokeStyle = '#0008'; lines.forEach((l, k) => { const y = 98 + (k - (lines.length - 1) / 2) * 54; c.font = `700 50px ${TITLE}`; c.lineWidth = 7; c.strokeText(l, 180, y, 290); c.fillText(l, 180, y, 290); });
-      c.fillStyle = INK; const rows = b.kind === 'street' ? [['Rent', b.rent[0]], ['1 house', b.rent[1]], ['Hotel', b.rent[5]]] as const : b.kind === 'station' ? [['Rent', STATION_RENT[1]], ['With 4', STATION_RENT[4]]] as const : [] as const; rows.forEach(([a, n], k) => { c.font = `600 34px ${TITLE}`; c.textAlign = 'left'; c.fillText(a, 44, 218 + k * 56); c.textAlign = 'right'; c.fillText(words.money(n), 316, 218 + k * 56); }); c.textAlign = 'center'; if ('price' in b) mark(c, words.money(b.price), 180, 428, 74, 280);
-    })),
+    deed,
     card: d => faced(wide, picture(`front${d}`, 512, 316, c => { c.fillStyle = PAPER; c.fillRect(0, 0, 512, 316); c.strokeStyle = words.decks[d].color; c.lineWidth = 16; c.strokeRect(14, 14, 484, 288); c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'middle'; mark(c, words.decks[d].name, 256, 165, 84, 420); }), back(d)),
   };
+}
+function drawDeed(c: CanvasRenderingContext2D, i: number, words: Words) {
+  const b = BOARD[i], color = b.kind === 'street' ? words.groups[b.group].color : b.kind === 'station' ? words.kinds.stationColor : words.kinds.utilityColor; c.fillStyle = PAPER; c.fillRect(0, 0, 360, 504); c.fillStyle = color; c.fillRect(18, 18, 324, 150); c.strokeStyle = INK; c.lineWidth = 5; c.strokeRect(18, 18, 324, 468); c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+  const lines = words.spaces[i].toUpperCase().split(' '); c.fillStyle = '#fff'; c.strokeStyle = '#0008'; lines.forEach((l, k) => { const y = 98 + (k - (lines.length - 1) / 2) * 54; c.font = `700 50px ${TITLE}`; c.lineWidth = 7; c.strokeText(l, 180, y, 290); c.fillText(l, 180, y, 290); });
+  const say = (k: 'd-rent' | 'house' | 'hotel') => words.phrases[k][0].toUpperCase() + words.phrases[k].slice(1), rows: [string, string][] = b.kind === 'street' ? [[say('d-rent'), words.money(b.rent[0])], [`1 ${words.phrases.house}`, words.money(b.rent[1])], [say('hotel'), words.money(b.rent[5])]] : b.kind === 'station' ? [[say('d-rent'), words.money(STATION_RENT[1])], ['× 4', words.money(STATION_RENT[4])]] : [];
+  c.fillStyle = INK; rows.forEach(([a, n], k) => { c.font = `600 34px ${TITLE}`; c.textAlign = 'left'; c.fillText(a, 44, 218 + k * 56); c.textAlign = 'right'; c.fillText(n, 316, 218 + k * 56); }); c.textAlign = 'center'; if ('price' in b) mark(c, words.money(b.price), 180, 428, 74, 280);
 }
 /** Front row and back row, with the bank in the middle at the back. */
 function seat(i: number, n: number): Place {

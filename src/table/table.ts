@@ -16,8 +16,18 @@ export interface GameRecord {
   room: Room;
 }
 /** Why a game is standing still, if it is: the host paused it, or everybody left. `asked` lists the seats that want to go on. */
-export interface Room { paused: '' | 'host' | 'left'; asked: number[] }
+export interface Room {
+  paused: '' | 'host' | 'left'; asked: number[];
+  /** How fast every screen shows things, and whether the game waits while an agreed trade is shown. Missing in games saved before these existed. */
+  pace?: Pace; trades?: Trades;
+}
+export const PACES = ['relaxed', 'brisk', 'fast'] as const;
+export type Pace = (typeof PACES)[number];
+export const TRADES = ['stop', 'side'] as const;
+export type Trades = (typeof TRADES)[number];
 const OPEN: Room = { paused: '', asked: [] };
+/** Pauses or goes on, and keeps what the host has set. */
+const now = (r: Room, paused: Room['paused'] = ''): Room => ({ ...r, paused, asked: [] });
 export const FORMAT = 1;
 export function upgrade(r: GameRecord): GameRecord {
   if (r.format > FORMAT) throw new Error(`Game ${r.id} was saved by a newer version`);
@@ -44,6 +54,8 @@ export type Command =
   /** A player leaves the game for good. The host may do it for someone who is not coming back. */
   | { c: 'surrender'; seat: number }
   | { c: 'pause' } | { c: 'resume' }
+  /** The host sets how the table is shown. */
+  | { c: 'set'; pace?: Pace; trades?: Trades }
   /** A player would like a paused game to go on. */
   | { c: 'ask' }
   /** `moves` is how many actions the sender had seen, so a press meant for an earlier moment does nothing. */
@@ -69,7 +81,7 @@ export interface Hooks {
   seed(): number; id(): string;
 }
 /** Milliseconds: a computer player's pause, the longest wait for a big screen, how long slower screens have once the first is done, a pause when there is no screen, how long an absent player has before the computer steps in, and how long everybody may be gone before the game is paused. */
-export const PACE = { think: 700, cap: 25000, grace: 2500, blind: 1200, away: 30000, left: 15000 };
+export const PACE = { think: 700, cap: 60000, grace: 2500, blind: 1200, away: 30000, left: 15000 };
 const NOBODY = -1;
 const cleanName = (x: unknown) => String(x ?? '').replace(/[\p{C}<>]/gu, '').trim().slice(0, 14);
 
@@ -132,7 +144,7 @@ export class Table {
   }
   /** After everybody left, the game goes on by itself as soon as they are all back with the host. */
   private reunite() {
-    if (this.game.room.paused === 'left' && this.hosts.size && !this.empty.length) void this.change(() => (this.game.room.paused === 'left' ? { to: { game: { ...this.game, room: OPEN } } } : null)).catch(() => {});
+    if (this.game.room.paused === 'left' && this.hosts.size && !this.empty.length) void this.change(() => (this.game.room.paused === 'left' ? { to: { game: { ...this.game, room: now(this.game.room) } } } : null)).catch(() => {});
   }
   /** A screen has finished showing everything up to update `seq`. `idle`: it had nothing to show it on, so it says nothing about how long others need. */
   showed(id: number, seq: number, idle = false) {
@@ -230,7 +242,7 @@ export class Table {
           if (s?.kind !== 'phone' || this.here.has(s.key)) throw new TableError('other-seat');
           return { to: { game: this.withSeat(seat, { kind: 'screen', key: '', auto: false }) } };
         case 'surrender': if (!g.state) throw new TableError('not-started'); if (this.done.includes(id)) return null; if (!s) throw new TableError('no-seat'); if (!host && seat !== me) throw new TableError('other-seat'); return this.play(seat, { t: 'surrender' }, id);
-        case 'pause': if (!screen) throw new TableError('ask-host'); return g.status === 'playing' && !g.room.paused ? { to: { game: { ...g, room: { paused: 'host', asked: [] } } } } : null;
+        case 'pause': if (!screen) throw new TableError('ask-host'); return g.status === 'playing' && !g.room.paused ? { to: { game: { ...g, room: now(g.room, 'host') } } } : null;
         case 'resume': if (!g.room.paused) return null; if (!screen) throw new TableError('ask-host'); return this.resume(g);
         case 'ask': {
           if (!g.room.paused || me < 0) return null; const asked = [...new Set([...g.room.asked, me])];
@@ -252,34 +264,38 @@ export class Table {
         case 'design':
           hostOnly(); if (!this.hooks.designs.includes(cmd.id)) throw new TableError('unknown');
           return { to: { game: { ...g, design: cmd.id } } };
+        case 'set': {
+          hostOnly(); const pace = PACES.find(x => x === cmd.pace), trades = TRADES.find(x => x === cmd.trades); if (!pace && !trades) throw new TableError('unknown');
+          return { to: { game: { ...g, room: { ...g.room, ...(pace && { pace }), ...(trades && { trades }) } } } };
+        }
         case 'start': inLobby(); hostOnly(); return this.begin(g);
         case 'restart': {
           if (!g.state) throw new TableError('not-started');
           hostOnly();
-          return this.begin(Table.blank(this.hooks.id(), g.code, g.design, g.screen, g.seats.map(x => ({ ...x, auto: false }))), this.ended());
+          return this.begin({ ...Table.blank(this.hooks.id(), g.code, g.design, g.screen, g.seats.map(x => ({ ...x, auto: false }))), room: now(g.room) }, this.ended());
         }
         case 'lobby': {
           if (lobby) return null;
           hostOnly();
-          return { to: { game: Table.blank(this.hooks.id(), g.code, g.design, g.screen, g.seats.map(x => ({ ...x, auto: false }))), replaced: this.ended() } };
+          return { to: { game: { ...Table.blank(this.hooks.id(), g.code, g.design, g.screen, g.seats.map(x => ({ ...x, auto: false }))), room: now(g.room) }, replaced: this.ended() } };
         }
         case 'reopen': {
           inLobby(); hostOnly();
           const old = await this.hooks.find(String(cmd.id));
           if (!old?.state) throw new TableError('gone');
-          return { to: { game: { ...upgrade(old), status: old.state.phase.k === 'over' ? 'finished' : 'playing', room: OPEN }, replaced: g } };
+          return { to: { game: { ...upgrade(old), status: old.state.phase.k === 'over' ? 'finished' : 'playing', room: now(g.room) }, replaced: g } };
         }
         default: throw new TableError('unknown');
       }
     });
   }
   /** The computer plays for anyone still missing, until they are back. */
-  private resume(g: GameRecord) { this.absent = new Set(this.empty); return { to: { game: { ...g, room: OPEN } } }; }
+  private resume(g: GameRecord) { this.absent = new Set(this.empty); return { to: { game: { ...g, room: now(g.room) } } }; }
   private ended(): GameRecord { return this.game.status === 'finished' ? this.game : { ...this.game, status: 'cancelled' }; }
   private begin(g: GameRecord, replaced?: GameRecord) {
     if (g.seats.length < 2) throw new TableError('few-seats');
     const seed = this.hooks.seed(), state = newGame(g.seats.length, seed);
-    return { to: { game: { ...g, status: 'playing' as const, seed, start: state, state, moves: 0, room: OPEN }, replaced }, events: [{ e: 'turn' as const, p: state.turn }] };
+    return { to: { game: { ...g, status: 'playing' as const, seed, start: state, state, moves: 0, room: now(g.room) }, replaced }, events: [{ e: 'turn' as const, p: state.turn }] };
   }
   private play(p: number, a: Action, id: string) {
     const g = this.game, r = apply(g.state!, p, a), moves = g.moves + 1;
@@ -297,7 +313,7 @@ export class Table {
       this.timer = setTimeout(() => { this.waiting.clear(); this.settle(); }, Math.max(0, this.busyUntil - Date.now()) + 5); return;
     }
     if (g.status === 'playing' && !g.room.paused && !this.hosts.size && !this.here.size) {
-      this.timer = setTimeout(() => { this.timer = null; void this.change(() => (this.hosts.size || this.here.size || this.game !== g ? null : { to: { game: { ...g, room: { paused: 'left', asked: [] } } } })).catch(() => {}); }, this.pace.left); return;
+      this.timer = setTimeout(() => { this.timer = null; void this.change(() => (this.hosts.size || this.here.size || this.game !== g ? null : { to: { game: { ...g, room: now(g.room, 'left') } } })).catch(() => {}); }, this.pace.left); return;
     }
     if (!g.state || g.room.paused || this.deserted()) return;
     const p = actor(g.state), s = g.seats[p];

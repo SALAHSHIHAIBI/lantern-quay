@@ -1,9 +1,9 @@
 import { BOARD, GROUPS, groupSpaces } from '../engine/board.ts';
 import { actor, deedsOf, ownsGroup, worth } from '../engine/engine.ts';
-import type { Event, State } from '../engine/types.ts';
+import type { Event, Phase, Side } from '../engine/types.ts';
 import type { RecentGame, ToClient } from '../table/protocol.ts';
-import type { Command, View } from '../table/table.ts';
-import type { MakeLook, Words } from './contract.ts';
+import { PACES, type Command, type Pace, type View } from '../table/table.ts';
+import type { RemarkKey, SceneModule, Words } from './contract.ts';
 import { listen, moveFocus } from './input.ts';
 import { Link, loadWords, myGames, redeem, store } from './link.ts';
 import { Panel, deedCard } from './panel.ts';
@@ -11,10 +11,11 @@ import { badge, chip, describe, esc, nameOf, say } from './say.ts';
 import { answer, gameList, gone, isPhone, knockList, linkCard, privateLink, qr, roomCard, seatList, shareCard, upToDate } from './shared.ts';
 import { play, sound, useSounds, wake } from './sound.ts';
 import { Board3D } from './three/board.ts';
+import { MOTIONS, type Motion, type Stage } from './three/stage.ts';
+import { Table3D } from './three/table3d.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let view: View | null = null, words: Words, board: Board3D | null = null, invite = '', busy = false, menuOpen = false, pieces = '', recent: RecentGame[] = [], cash: number[] = [], looking: number | null = null, designs = ['classic'], noteTimer = 0;
+let view: View | null = null, words: Words, board: Stage | null = null, invite = '', busy = false, menuOpen = false, pieces = '', recent: RecentGame[] = [], cash: number[] = [], looking: number | null = null, designs = ['classic'], noteTimer = 0;
 /** Opened the table here, joined it from here, or only watching. */
 let mode: 'host' | 'guest' | 'watch' | '' = '', table = '', token = '', name = store.get('name'), knocks: { id: number; name: string; seat: number }[] = [], pass = '', sheet: '' | 'share' | 'invite' | 'private' = '';
 const queue: View[] = [];
@@ -23,31 +24,42 @@ function mine(v: View): number {
   if (mode !== 'host') return v.you; const now = v.game ? actor(v.game) : -1, here = v.seats.flatMap((s, i) => (s.kind === 'screen' && !s.auto ? [i] : []));
   return here.length === 1 ? here[0] : here.includes(now) ? now : -1;
 }
-/** Several updates are waiting, so hurry. */
-const rush = () => (queue.length > 3 ? 6 : queue.length > 1 ? 1.8 : 1);
-const wait = (ms: number) => (document.hidden ? Promise.resolve() : new Promise(r => setTimeout(r, ms / rush())));
-const colors = (v: View) => v.seats.map(s => words.tokens[s.token].color), names = (v: View) => v.seats.map(s => nameOf(words, s));
+const wait = (ms: number): Promise<unknown> => (document.hidden ? Promise.resolve() : board ? board.run(ms) : new Promise(r => setTimeout(r, ms)));
+const SPEED: Record<Pace, number> = { relaxed: 1, brisk: 1.6, fast: 2.6 };
+// How this screen shows the game. It is remembered on this computer. A computer that asks for less motion still shows what happens, but the camera holds still.
+const less = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let motion: Motion = MOTIONS.find(m => m === store.get('motion')) ?? (less ? 'reduced' : 'full'), flat = store.get('look') === '2d', shown = '', hasSolid = false;
+let skipping = false, skipped = false, hurry = false, said = false, built = 0, tradeTimer = 0, since = 0;
+function setMotion(m: Motion) { motion = m; document.body.classList.toggle('still', m === 'off'); if (board) board.motion = m; }
+const names = (v: View) => v.seats.map(s => nameOf(words, s));
 function note(text: string, keep = false) { $('note').textContent = text; $('note').hidden = !text; clearTimeout(noteTimer); if (!keep) noteTimer = window.setTimeout(() => { $('note').hidden = true; }, 3500); }
 
 function fit() {
   const w = innerWidth, h = innerHeight, narrow = w < h * 1.15, rem = Math.max(narrow ? 13 : 11.5, Math.min(w / (narrow ? 50 : 120), h / 67.5)); document.documentElement.style.fontSize = rem + 'px'; document.body.classList.toggle('narrow', narrow);
   if (!board) return; const game = !!view?.game;
-  board.resize(w, h, narrow ? { x: 0, y: game ? rem * 9 : 0, w, h: game ? h * 0.46 : h } : game ? { x: rem * 21, y: rem, w: w - rem * 49, h: h - rem * 2 } : { x: 0, y: 0, w, h });
+  board.resize(w, h, narrow ? { x: 0, y: game ? rem * 9 : 0, w, h: game ? h * 0.46 : h } : game ? { x: rem * 21, y: rem, w: w - rem * 49, h: h - rem * (flat ? 2 : 4) } : { x: 0, y: 0, w, h });
 }
 addEventListener('resize', fit);
 const born = Date.now();
 function reload() { const again = () => { if (!document.hidden) location.reload(); }; document.addEventListener('visibilitychange', again); setTimeout(again, Math.max(500, 5000 - (Date.now() - born))); }
 async function design(id: string) {
-  if (words?.id === id && board) return;
-  words = await loadWords(id); document.title = words.title; useSounds(words); local.w = words; board?.stop(); board = null; pieces = '';
+  if (words?.id === id && board && shown === `${id}${flat}`) return;
+  words = await loadWords(id); document.title = words.title; useSounds(words); local.w = words; board?.stop(); board = null; pieces = ''; shown = `${id}${flat}`; $('whole').hidden = true;
   const old = $('board'), el = old.cloneNode() as HTMLCanvasElement; old.replaceWith(el);
-  const url = `/designs/${id}/scene.js`, make = (await import(url)).default as MakeLook; let b: Board3D;
-  try { b = new Board3D(el, await make(words), calm); } catch (e) { console.error(e); note('This browser cannot show 3D. Try a current Chrome, Edge, Safari or Firefox.', true); return; }
+  const url = `/designs/${id}/scene.js`; let b: Stage;
+  try {
+    const scene = await import(url) as SceneModule; hasSolid = !!scene.solid; const solid = !flat && !!scene.solid; document.body.classList.toggle('solid', solid);
+    if (solid) { const t = new Table3D(el, $('tags'), await scene.solid!(words), play); t.onpick = look; t.onturn = on => { $('whole').hidden = !on; }; $('whole').onclick = () => t.reset(); b = t; }
+    else { const f = new Board3D(el, await scene.default(words), play); el.addEventListener('click', e => look(f.pick(e.clientX, e.clientY))); b = f; }
+  } catch (e) { console.error(e); note('This browser cannot show 3D. Try a current Chrome, Edge, Safari or Firefox.', true); return; }
   // A sleeping computer can lose the picture. Loading the page again brings it back, and the game is on the server.
   el.addEventListener('webglcontextlost', () => { if (board === b) reload(); });
-  board = b; fit(); await b.start(); fit();
-  el.addEventListener('click', e => { if (!view?.game) return; const i = b.pick(e.clientX, e.clientY); looking = i !== null && 'price' in BOARD[i] && i !== looking ? i : null; if (!busy) info(view); });
+  board = b; setMotion(motion); fit(); await b.start(); fit(); b.rest();
 }
+/** Someone pressed a space: show its deed, or put it away. */
+function look(i: number | null) { if (!view?.game) return; looking = i !== null && 'price' in BOARD[i] && i !== looking ? i : null; if (!busy) info(view); }
+/** Draws the game again after this screen's view was changed. In the middle of something, that happens by itself with the next update. */
+async function redraw() { if (busy || !view) return; busy = true; try { await design(view.design); render(view); } finally { busy = false; } if (queue.length) void pump(); }
 
 // ---- Showing what happened, one event at a time ----
 function headline(text: string) { $('say').textContent = text; }
@@ -57,24 +69,43 @@ function money(p: number, change: number) {
   el.querySelector('strong')!.textContent = words.money(cash[p]); const f = document.createElement('em'); f.className = change < 0 ? 'less' : 'more'; f.textContent = (change < 0 ? '−' : '+') + words.money(Math.abs(change)); el.append(f); setTimeout(() => f.remove(), 1600);
 }
 async function showCard(deck: number, text: string) {
-  const d = words.decks[deck], el = $('card'); el.innerHTML = `<div style="--c:${d.color}"><h3>${esc(d.name)}</h3><p>${esc(text)}</p></div>`; el.hidden = false; play('card'); await wait(1500 + text.length * 32); el.hidden = true;
+  const d = words.decks[deck], el = $('card'); el.innerHTML = `<div style="--c:${d.color}"><h3>${esc(d.name)}</h3><p>${esc(text)}</p></div>`; el.hidden = false; play('card'); await wait(2200 + text.length * 42); el.hidden = true;
 }
-async function showEvent(e: Event, v: View) {
-  const s = v.game!, who = names(v), b = board, text = describe(words, e, who, s); if (b) b.speed = rush();
+/** The trade spotlight: who, what each gives, and then it changes hands. When the host would rather not wait for it, it stays at the side while the game goes on. */
+async function showTrade(v: View, t: Extract<Phase, { k: 'trade' }>) {
+  const who = names(v), side = v.room.trades === 'side', el = $('trade'), one = (i: number, x: Side) => `<div><h3>${badge(words, v.seats[i].token)}${esc(who[i])}</h3><small>gives</small><ul>${gives(x)}</ul></div>`;
+  const flip = !!board && board.sideOf(t.from) > board.sideOf(t.to), a = one(t.from, t.give), b = one(t.to, t.get); el.innerHTML = `<h2>Trade agreed</h2>${flip ? b + a : a + b}`; el.classList.toggle('aside', side); clearTimeout(tradeTimer); play('card');
+  if (side) { el.hidden = false; tradeTimer = window.setTimeout(() => { el.hidden = true; }, 9000); await wait(600); return; }
+  el.hidden = skipping || hurry; await (board?.trade(t.from, t.to, t.give, t.get, words.money) ?? wait(5000)); el.hidden = true;
+}
+/** Computer players have opinions: one remark a turn at most, only about things that matter to them, and the game never waits for it. Every screen picks the same one. */
+function remark(v: View, p: number, k: RemarkKey) { const list = words.remarks?.[k]; if (said || !list?.length || p < 0 || v.seats[p].kind !== 'bot' || skipping || hurry) return; said = true; board?.speak(p, list[(v.moves + p) % list.length]); }
+/** Straight to the next turn. Only on this screen: others see everything in their own time. */
+function skip(on: boolean) { skipping = on; if (on) { skipped = true; $('trade').hidden = true; } board?.jump(on || hurry); $('skip').classList.toggle('on', on); $('skip').textContent = on ? 'Skipping this turn' : 'Skip'; }
+/** This screen has fallen behind the others, so catch up. */
+function keepUp(v: View) { const behind = queue.filter(q => q.events.length).length; hurry = behind > 2; if (board) { board.speed = SPEED[v.room.pace ?? 'relaxed'] * (behind > 1 ? 1.8 : 1); board.jump(skipping || hurry); } }
+
+async function showEvent(e: Event, v: View, before: View | null, row: number) {
+  const s = v.game!, who = names(v), b = board, text = describe(words, e, who, s); if (e.e === 'turn') { said = false; built = 0; if (skipping) skip(false); } keepUp(v);
   if (e.e !== 'card') headline(text); if (!['turn', 'dice', 'bid', 'pass', 'between'].includes(e.e)) feed(text);
   switch (e.e) {
-    case 'turn': mark(e.p); play('turn'); await wait(500); return;
-    case 'dice': if (b) await b.roll(e.dice, () => play('dice', 0.6 + Math.random() * 0.4)); await wait(550); return;
-    case 'move': if (e.how === 'jail') play('jail'); if (b) await b.move(e.p, e.to, e.how, () => play('step')); await wait(250); return;
-    case 'card': await showCard(e.deck, text); return;
-    case 'pay': money(e.from, -e.amount); money(e.to, e.amount); play(e.from < 0 ? 'gain' : 'pay'); await wait(900); return;
-    case 'deed': play('gain'); money(e.p, -e.price); await wait(900); return;
-    case 'won': money(e.p, -e.price); await wait(900); return;
-    case 'build': play('build'); if (b) await b.build(s, e.space, colors(v)); await wait(250); return;
-    case 'bid': play('bid'); await wait(450); return;
-    case 'pass': await wait(350); return;
-    case 'over': play('win'); await wait(1200); return;
-    default: await wait(800);
+    case 'turn': mark(e.p); play('turn'); void b?.focus(e.p); await wait(1200); return;
+    case 'dice': await b?.roll(e.p, e.dice, v.moves * 7919 + v.code.charCodeAt(0) * 31 + v.code.charCodeAt(3)); return;
+    case 'move': if (e.how === 'jail') { play('jail'); remark(v, e.p, 'jail'); } await b?.move(e.p, e.to, e.how); return;
+    case 'card': await (b ? b.draw(e.deck, () => showCard(e.deck, text)) : showCard(e.deck, text)); return;
+    case 'pay': {
+      money(e.from, -e.amount); if (e.from >= 0) play('pay'); const flat = !(b instanceof Table3D); if (flat) { money(e.to, e.amount); if (e.from < 0) play('gain'); }
+      await b?.pay(e.from, e.to, e.amount, words.money(e.amount), row > 0); if (!flat) { money(e.to, e.amount); if (e.to >= 0) play('gain'); }
+      if (e.amount >= 50) { if (e.why === 'rent') remark(v, e.to, 'gloat'); remark(v, e.from, 'ouch'); } return;
+    }
+    case 'deed': $('info').innerHTML = ''; b?.highlight(null); play('gain'); money(e.p, -e.price); await b?.pay(e.p, -1, e.price, words.money(e.price)); await b?.give(e.space, e.p); remark(v, e.p, 'buy'); return;
+    case 'won': money(e.p, -e.price); await b?.pay(e.p, -1, e.price, words.money(e.price)); return;
+    case 'build': { const cost = (cash[e.p] ?? 0) - s.players[e.p].cash; if (cost > 0) money(e.p, -cost); play('build'); if (!built) remark(v, e.p, 'build'); await b?.build(s, e.space, built++ > 0); return; }
+    case 'traded': { const t = before?.game?.phase; if (t?.k === 'trade') await showTrade(v, t); else await wait(1300); return; }
+    case 'bid': play('bid'); await wait(700); return;
+    case 'pass': await wait(500); return;
+    case 'over': play('win'); await wait(1500); return;
+    default: await wait(1300);
   }
 }
 async function pump() {
@@ -83,15 +114,20 @@ async function pump() {
     const v = queue.shift()!;
     try {
       await design(v.design);
-      if (v.game) { const fresh = !view?.game; $('lobby').hidden = true; crew(v); if (fresh || !cash.length) cash = v.game.players.map(p => p.cash); if (fresh) { view = v; fit(); } if (queue.length > 8) v.events = []; if (v.events.length) { if (view && mine(view) >= 0 && mine(view) === mine(v)) $('local').classList.add('busy'); else $('local').hidden = true; $('away').hidden = true; for (const e of v.events) await showEvent(e, v); } }
+      if (v.game) { const fresh = !view?.game; $('lobby').hidden = true; crew(v); if (fresh || !cash.length) cash = v.game.players.map(p => p.cash); if (fresh) { view = v; fit(); } if (queue.length > 8) v.events = []; if (v.events.length) { if (view && mine(view) >= 0 && mine(view) === mine(v)) $('local').classList.add('busy'); else $('local').hidden = true; $('away').hidden = true; $('skip').hidden = false; since = Date.now(); const before = view; for (const [k, e] of v.events.entries()) await showEvent(e, v, before, k && v.events[k - 1].e === 'pay' && e.e === 'pay' ? k : 0); } }
       view = v; if (!queue.length || v.events.length) render(v);
     } catch (e) { console.error(e); }
-    link.send({ m: 'shown', seq: v.seq, idle: document.hidden || calm });
+    // `idle` keeps a screen that skips, or shows less, from hurrying the others.
+    link.send({ m: 'shown', seq: v.seq, idle: document.hidden || skipped || flat || motion === 'off' }); if (!skipping) skipped = false;
   }
-  busy = false;
+  busy = false; $('skip').hidden = true; if (view && shown !== `${view.design}${flat}`) void redraw();
 }
 /** Sets out the pieces when the players change. */
-function crew(v: View) { const key = v.seats.map(s => s.token).join() + ':' + v.game!.players.length; if (key === pieces || !board) return; pieces = key; board.players(v.seats.map(s => s.token)); board.sync(view?.game && v.events.length ? { ...v.game!, players: v.game!.players.map((p, i) => ({ ...p, pos: view!.game!.players[i]?.pos ?? 0 })) } : v.events.length ? { ...v.game!, players: v.game!.players.map(p => ({ ...p, pos: 0 })) } : v.game, colors(v), -1); drawPlayers(v); }
+function crew(v: View) {
+  const s = v.game!, key = v.seats.map(x => x.token + x.name).join() + ':' + s.players.length; if (key === pieces || !board) return; pieces = key;
+  board.players(v.seats.map(x => ({ token: x.token, name: nameOf(words, x), color: words.tokens[x.token].color, ink: words.tokens[x.token].ink })));
+  const was = view?.game, start = was && was.players.length === s.players.length ? was : { ...s, players: s.players.map(p => ({ ...p, pos: 0 })) }; board.sync(v.events.length ? start : s, -1); drawPlayers(v);
+}
 
 // ---- The resting picture ----
 function mark(p: number) { [...$('players').children].forEach((el, i) => el.classList.toggle('now', i === p)); }
@@ -103,9 +139,10 @@ function drawPlayers(v: View) {
     return `<div class="${i === now ? 'now' : ''} ${p.out ? 'out' : ''}">${badge(words, seat.token)}<b>${esc(nameOf(words, seat))}</b><strong>${words.money(p.cash)}</strong><small>${esc(state)}</small><span>${sets}</span></div>`;
   }).join('');
 }
+const gives = (x: Side) => [...x.deeds.map(i => chip(words, i) + esc(words.spaces[i])), ...(x.cash ? [words.money(x.cash)] : []), ...(x.passes ? [`${x.passes} × ${esc(say(words, 'pass-card'))}`] : [])].map(t => `<li>${t}</li>`).join('');
 function info(v: View) {
   const s = v.game!, ph = s.phase, space = looking ?? (ph.k === 'buy' || (ph.k === 'auction' && ph.lot === 'deed') ? ph.space : null), who = names(v), couch = !$('local').hidden && looking === null; let html = space !== null && !couch ? deedCard(words, space, s, who) : '';
-  if (ph.k === 'trade' && looking === null && mine(v) !== actor(s)) { const list = (x: typeof ph.give) => [...x.deeds.map(i => chip(words, i) + esc(words.spaces[i])), ...(x.cash ? [words.money(x.cash)] : []), ...(x.passes ? [`${x.passes} × ${esc(say(words, 'pass-card'))}`] : [])].map(t => `<li>${t}</li>`).join(''); html = `<div class="deed two"><div><h4>${esc(who[ph.from])} gives</h4><ul>${list(ph.give)}</ul></div><div><h4>${esc(who[ph.to])} gives</h4><ul>${list(ph.get)}</ul></div></div>`; }
+  if (ph.k === 'trade' && looking === null && mine(v) !== actor(s)) { html = `<div class="deed two"><div><h4>${esc(who[ph.from])} gives</h4><ul>${gives(ph.give)}</ul></div><div><h4>${esc(who[ph.to])} gives</h4><ul>${gives(ph.get)}</ul></div></div>`; }
   $('info').innerHTML = html; board?.highlight(space);
 }
 /** The player to move is not here. Say how to go on, instead of only waiting. */
@@ -117,10 +154,11 @@ function away(v: View, now: number) {
 const local = new Panel($('local'), null as unknown as Words, a => view?.game && link.cmd({ c: 'act', seat: mine(view), a, moves: view.moves }));
 function render(v: View) {
   const s = v.game; $('menubtn').hidden = false; $('away').hidden = true; const stopped = !!s && !!v.room.paused, room = $('room'), newly = room.hidden; room.hidden = !stopped; if (stopped) { room.innerHTML = `<div>${roomCard(words, v)}<button data-m="copy">Copy the link for friends</button></div>`; if (newly && !menuOpen) focusFirst(room); } $('players').hidden = $('side').hidden = !s;
-  if (!s) { cash = []; pieces = ''; board?.players([]); board?.sync(null, [], -1); board?.highlight(null); fit(); $('feed').innerHTML = ''; lobby(v); if (menuOpen) menu(); return; }
+  if (!s) { cash = []; pieces = ''; board?.players([]); board?.sync(null, -1); board?.highlight(null); fit(); $('feed').innerHTML = ''; lobby(v); if (menuOpen) menu(); return; }
   $('lobby').hidden = true; cash = s.players.map(p => p.cash); crew(v); drawPlayers(v); const now = actor(s), seat = v.seats[now], who = names(v), ph = s.phase, me = mine(v), my = me >= 0 && !stopped;
   $('local').hidden = !my; if (my) { local.update(v, me, v.seats[me].auto ? `<div class="acts"><button class="main" ${c({ c: 'auto', seat: me, on: false })}>The computer is playing for you. Take over</button></div>` : ''); if (!menuOpen && !$('local').contains(document.activeElement)) focusFirst($('local')); }
-  if (board) { board.speed = 1; board.sync(s, colors(v), now); if (now < 0 || queue.length === 0) board.home(); } looking = null; info(v); if (!stopped) away(v, now);
+  const people = now >= 0 && seat.kind !== 'bot' && !seat.auto; if (!queue.length) hurry = false; if (people && skipping) skip(false);
+  if (board) { board.sync(s, now); if (!queue.length) { if (now < 0) board.rest(); else if (people) void board.focus(now); } } advise(); looking = null; info(v); if (!stopped) away(v, now);
   if (stopped) headline('Paused');
   else if (ph.k === 'over') { headline(say(words, 'e-over', { p: who[ph.winner] })); if (!menuOpen) openMenu(); }
   else if (ph.k === 'auction') headline(`${ph.leader < 0 ? say(words, 'h-no-bid') : say(words, 'h-bid', { p: who[ph.leader], n: words.money(ph.bid) })}. ${who[now]}'s bid`);
@@ -139,6 +177,8 @@ function lobby(v: View) {
     ${mode === 'host' && recent.length ? `<h3>Pick up an earlier game</h3>${recent.slice(0, 3).map(g => `<button data-k="${g.id}" class="old" ${c({ c: 'reopen', id: g.id })}>${g.seats.map(s => badge(words, s.token)).join('')}<span>${esc(g.seats.map(s => s.name || words.tokens[s.token].name).join(', '))}<small>${g.status === 'finished' ? 'Finished' : 'Stopped'} in round ${g.round}</small></span></button>`).join('')}` : ''}</div>`;
   if (typing !== null && $('name')) { ($('name') as HTMLInputElement).value = typing; $('name').focus(); } else if (!menuOpen) ([...el.querySelectorAll<HTMLElement>('[data-k]:not(:disabled)')].find(b => b.dataset.k === had) ?? el.querySelector<HTMLElement>('.main:not(:disabled)') ?? el.querySelector<HTMLElement>('.adds button'))?.focus({ preventScroll: true });
 }
+/** Once, where the computer asks for less motion: say what that changes and how to change it back. */
+function advise() { if (less && motion === 'reduced' && !store.get('motion')) $('tip').hidden = false; }
 const own = () => privateLink(view!.code, mode === 'host', mode === 'host' ? saved().key ?? '' : token);
 function openMenu() { menuOpen = true; sheet = ''; menu(); focusFirst($('menu')); }
 function closeMenu() { menuOpen = false; $('menu').hidden = true; focusFirst(area()); }
@@ -149,7 +189,7 @@ function menu() {
     el.innerHTML = `<div>${sheet === 'share' ? `${shareCard(pass)}<button data-m="private">Show a private link to keep</button>` : sheet === 'invite' ? linkCard('Invite friends', invite, `Friends scan this, or open the link. You let them in. The code is <b>${esc(v.code)}</b>.`, 'data-m="copy"') : linkCard('Your private link', own(), 'It always brings you back to your place, on any device. Keep it to yourself: whoever has it can play as you.', 'data-m="copyown"')}<button data-m="close" class="main">Done</button></div>`; return;
   }
   const seats = g && !over ? v.seats.flatMap((s, i) => (s.kind === 'bot' || g.players[i].out || !(v.host || i === v.you) ? [] : [`<button ${c({ c: 'auto', seat: i, on: !s.auto })}>${s.auto ? `Give control back to ${esc(nameOf(words, s))}` : `Let the computer play for ${esc(nameOf(words, s))}`}</button><button class="warn" data-twice="${esc(say(words, 'h-quit', { p: nameOf(words, s) }))}" ${c({ c: 'surrender', seat: i })}>Surrender for ${esc(nameOf(words, s))}</button>`])).join('') : '', plays = mode !== 'watch';
-  el.innerHTML = `<div>${last}${over && v.host ? `<button class="main" ${c({ c: 'restart' })}>Play again</button><button ${c({ c: 'lobby' })}>Change players</button>` : ''}<button data-m="close" class="${over && v.host ? '' : 'main'}">${over ? 'Look at the board' : g ? 'Keep playing' : 'Close'}</button><button data-m="invite">Invite friends</button>${plays ? '<button data-m="share">Use another device too</button>' : ''}<div class="two"><button data-m="sound">Sound ${sound.on ? 'on' : 'off'}</button><button data-m="full">Full screen</button></div>${seats}${g && !over && mode === 'host' && !v.room.paused ? `<button ${c({ c: 'pause' })}>Pause the game</button>` : ''}${g && !over && v.host ? '<button data-m="restart">Restart with the same players</button><button class="warn" data-m="end">Stop this game</button><small>A stopped game can be picked up again for a day.</small>' : ''}<button data-m="leave">Go to the start page</button><p>Table <b>${esc(v.code)}</b></p></div>`;
+  el.innerHTML = `<div>${last}${over && v.host ? `<button class="main" ${c({ c: 'restart' })}>Play again</button><button ${c({ c: 'lobby' })}>Change players</button>` : ''}<button data-m="close" class="${over && v.host ? '' : 'main'}">${over ? 'Look at the board' : g ? 'Keep playing' : 'Close'}</button><button data-m="invite">Invite friends</button>${plays ? '<button data-m="share">Use another device too</button>' : ''}<div class="two"><button data-m="sound">Sound ${sound.on ? 'on' : 'off'}</button><button data-m="full">Full screen</button>${hasSolid ? `<button data-m="look">View: ${flat ? '2D' : '3D'}</button>` : ''}<button data-m="motion">Animations: ${motion}</button>${v.host ? `<button data-m="pace">Pace: ${v.room.pace ?? 'relaxed'}</button><button data-m="trades">Trades: ${v.room.trades === 'side' ? 'at the side' : 'pause to show'}</button>` : ''}</div>${seats}${g && !over && mode === 'host' && !v.room.paused ? `<button ${c({ c: 'pause' })}>Pause the game</button>` : ''}${g && !over && v.host ? '<button data-m="restart">Restart with the same players</button><button class="warn" data-m="end">Stop this game</button><small>A stopped game can be picked up again for a day.</small>' : ''}<button data-m="leave">Go to the start page</button><p>Table <b>${esc(v.code)}</b></p></div>`;
 }
 // ---- Before there is a table ----
 const hello = () => `<div class="hello"><h1>${esc(words.title)}</h1><p>${esc(words.tagline)}</p></div>`;
@@ -175,7 +215,8 @@ document.addEventListener('submit', e => {
 /** Opens a page, also when it is the one we are on. */
 function go(to: string) { if (to === location.pathname + location.search) location.reload(); else location.href = to; }
 document.addEventListener('click', e => {
-  wake(); const b = (e.target as Element).closest<HTMLElement>('[data-c],[data-m],[data-admit],[data-refuse],[data-go],#menubtn'); if (!b) return;
+  wake(); const b = (e.target as Element).closest<HTMLElement>('[data-c],[data-m],[data-admit],[data-refuse],[data-go],#menubtn,#skip'); if (!b) return;
+  if (b.id === 'skip') { skip(true); return; }
   if (b.dataset.admit || b.dataset.refuse) { link.send(answer(b)); return; }
   if (b.dataset.go) { const code = b.dataset.code!; if (b.dataset.go === 'seat') go(`/play/${code}`); else { store.set('table', JSON.stringify({ code, key: store.get(`host-${code}`) })); open('host'); } return; }
   if (b.id === 'menubtn') { menuOpen ? closeMenu() : openMenu(); return; }
@@ -183,6 +224,14 @@ document.addEventListener('click', e => {
   if (b.dataset.c) { if (menuOpen) closeMenu(); link.cmd(JSON.parse(b.dataset.c)); return; }
   const m = b.dataset.m, twice = (text: string, then: () => void) => { if (b.dataset.sure) { closeMenu(); then(); } else { b.dataset.sure = '1'; b.textContent = text; } };
   if (m === 'close') closeMenu(); else if (m === 'sound') { sound.on = !sound.on; menu(); }
+  else if (m === 'look' || m === 'motion' || m === 'pace' || m === 'trades') {
+    if (m === 'look') { flat = !flat; store.set('look', flat ? '2d' : ''); void redraw(); }
+    else if (m === 'motion') { setMotion(MOTIONS[(MOTIONS.indexOf(motion) + 1) % 3]); store.set('motion', motion); $('tip').hidden = true; board?.rest(); }
+    // The host's choice, for every screen. It shows here at once, and comes back from the server with the next update.
+    else if (view) { const r = view.room, set = m === 'pace' ? { pace: PACES[(PACES.indexOf(r.pace ?? 'relaxed') + 1) % 3] } : { trades: r.trades === 'side' ? 'stop' as const : 'side' as const }; view.room = { ...r, ...set }; link.cmd({ c: 'set', ...set }); }
+    menu(); $('menu').querySelector<HTMLElement>(`[data-m=${m}]`)?.focus();
+  }
+  else if (m === 'tipfull') { setMotion('full'); store.set('motion', 'full'); $('tip').hidden = true; } else if (m === 'tipok') { store.set('motion', motion); $('tip').hidden = true; }
   else if (m === 'full') { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch(() => note('Full screen is not available here')); closeMenu(); }
   else if (m === 'end') twice('Press again to stop the game for everyone', () => link.cmd({ c: 'lobby' })); else if (m === 'restart') twice('Press again to start over', () => link.cmd({ c: 'restart' })); 
   else if (m === 'copy') navigator.clipboard.writeText(invite).then(() => note('Link copied. Send it to your friends'), () => note(invite, true));
@@ -201,6 +250,8 @@ listen({
   dir: (d, pad) => { if (allowed(pad)) moveFocus(area(), d); },
   press: pad => {
     wake(); if (mode === 'host' && view && !view.game && !menuOpen && pad >= 0 && !view.seats.some(s => s.pad === pad)) { link.cmd({ c: 'addSeat', name: `Player ${view.seats.length + 1}`, pad }); return; }
+    // While something is being shown, pressing skips it. Not straight away, so that a double press on a button does not.
+    if (busy && view?.game && !menuOpen && $('room').hidden && $('knocks').hidden) { if (Date.now() - since > 700 && !skipping) skip(true); return; }
     if (!allowed(pad)) return; const a = document.activeElement as HTMLElement; if (area().contains(a)) a.click(); else focusFirst(area());
   },
   back: pad => { if (menuOpen) closeMenu(); else if (view && (!allowed(pad) || $('local').hidden || !local.back())) openMenu(); },

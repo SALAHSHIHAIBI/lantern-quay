@@ -7,7 +7,7 @@ import { open } from './table.ts';
 
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version, errors: string[] = [];
 let b: Browser, t: Awaited<ReturnType<typeof open>>;
-before(async () => { mkdirSync('test-results', { recursive: true }); t = await open('dist-test/public', version, { think: 20, away: 1500, left: 700, grace: 1000 }); b = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? 'msedge', args: ['--enable-gpu', '--ignore-gpu-blocklist'] }); });
+before(async () => { mkdirSync('test-results', { recursive: true }); t = await open('dist-test/public', version, { think: 20, cap: 1500, away: 1500, left: 700, grace: 1000 }); b = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? 'msedge', args: ['--enable-gpu', '--ignore-gpu-blocklist'] }); });
 after(async () => { await b?.close(); await t?.close(); });
 const watch = (p: Page) => { p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); return p; };
 const pc = () => b.newContext({ viewport: { width: 1440, height: 900 } }), phone = () => b.newContext({ viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
@@ -28,6 +28,7 @@ test('four people in four places play one game, leave, and carry on where they w
   // One link for everyone: on a computer it opens the board, on a phone the controls. Both wait for the host.
   let friend = await page(fc, `/join/${code}`); await friend.waitForURL(`**/play/${code}`); await friend.fill('#name', 'Ben'); await friend.click('[data-f=join] button'); await host.waitForSelector('#knocks [data-admit]'); await host.screenshot({ path: 'test-results/online-knock.png' }); assert.equal((await state(host)).seats.length, 1); await host.click('#knocks [data-admit]');
   let ann = await page(a, `/join/${code}`); await ann.fill('#name', 'Ann'); await ann.click('#join form button'); await host.click('#knocks [data-admit]'); await ann.waitForSelector('#lobby .seats'); await friend.waitForSelector('.seats'); assert.equal(await friend.locator('[data-k=go]').count(), 0); await friend.screenshot({ path: 'test-results/online-friend-lobby.png' });
+  await host.click('#menubtn'); for (let i = 0; i < 2; i++) await host.click('[data-m=pace]'); await host.click('[data-m=close]'); await until('the pace is set', 5000, async () => (await state(host)).room.pace === 'fast');
   await host.click('[data-k=go]'); await friend.waitForSelector('#local:not([hidden])'); assert.equal((await state(friend)).you, 1);
   await play(host, [host, friend, ann], 14); await friend.screenshot({ path: 'test-results/online-friend.png' });
   // A friend on a computer has only their own controls.

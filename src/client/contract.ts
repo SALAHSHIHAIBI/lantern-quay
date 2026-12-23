@@ -24,6 +24,10 @@ export type PhraseKey =
   | 's-jail' | 's-out';
 export interface TokenLook { name: string; color: string; /** Dark or light, whichever reads on `color`. */ ink: string; /** The inside of an <svg viewBox="0 0 24 24">. */ icon: string }
 export type SoundName = 'dice' | 'step' | 'gain' | 'pay' | 'card' | 'build' | 'turn' | 'jail' | 'bid' | 'win';
+/** Things that touch, on the solid table: dice in the hand, dice on the felt, a banknote or deed landing, a card or deed picked up. A design may leave them out. */
+export type TouchName = 'shake' | 'hit' | 'note' | 'lift';
+/** When a computer player has something to say: it got rent, it paid a lot, it bought, it built, it went to jail. */
+export type RemarkKey = 'gloat' | 'ouch' | 'buy' | 'build' | 'jail';
 /** [pitch in Hz, start in seconds, length in seconds, shape, loudness from 0 to 1] */
 export type Note = [number, number, number, OscillatorType?, number?];
 
@@ -33,7 +37,9 @@ export interface Words {
   /** In board order. */
   spaces: string[]; groups: { name: string; color: string }[]; kinds: { station: string; utility: string; stationColor: string; utilityColor: string };
   decks: { name: string; color: string }[]; cards: string[][]; tokens: TokenLook[];
-  phrases: Record<PhraseKey, string>; errors: Record<ErrorCode, string>; sounds: Record<SoundName, Note[]>;
+  phrases: Record<PhraseKey, string>; errors: Record<ErrorCode, string>; sounds: Record<SoundName, Note[]> & Partial<Record<TouchName, Note[]>>;
+  /** What computer players say now and then. Leave it out for a quiet table. */
+  remarks?: Record<RemarkKey, string[]>;
 }
 
 /** An area on the board. `turn` is which way someone standing there faces, in radians. */
@@ -68,6 +74,8 @@ export interface Look {
   follow: number;
 }
 export type MakeLook = (words: Words) => Look | Promise<Look>;
+/** What scene.ts exports. A design with `solid` can also be shown as a solid table. */
+export interface SceneModule { default: MakeLook; solid?: (words: Words) => Promise<SolidLook> }
 
 export interface Box { x: number; y: number; z: number; w: number; h: number; d: number }
 /** What the solid table needs on top of the flat one. */

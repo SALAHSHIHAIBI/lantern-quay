@@ -27,6 +27,10 @@ Whoever starts a table is its host. Friends open the link, scan the code or type
 
 When everyone leaves, the game waits. The start page lists the games a browser has a place in. A place can be opened on another device with six numbers that work once, or with a private link. There are no accounts: the browser keeps the keys, and the server stores only their hashes.
 
+## How it looks
+
+The board is a solid table: dice are thrown over felt, pieces walk, and banknotes and deeds go from one place to another. The menu has a plain **2D view** for anyone who prefers it, and an **Animations** setting: full, reduced (the camera holds still) or off. Both are remembered on each computer. A computer that asks for less motion starts with reduced, and the game says so once. The host sets the **pace** for everyone, and whether the game waits while an agreed **trade** is shown. **Skip**, or a press on a key or controller, goes straight to the next turn on that screen.
+
 ## How it fits together
 | Folder | Job | May use |
 |---|---|---|
@@ -40,7 +44,7 @@ When everyone leaves, the game waits. The start page lists the games a browser h
 `test/split.test.ts` fails when a folder uses something it may not. A client sends an action, the engine's `check()` accepts or refuses it, `apply()` returns the next state and what happened, the server saves both, and only then do the screens show it.
 
 ## Add a design
-Make `src/designs/<name>/` with `words.ts`, `scene.ts` and `style.css`. The types and the build list anything missing. `test/designs/pond` is a small round example that is never released.
+Make `src/designs/<name>/` with `words.ts`, `scene.ts` and `style.css`. The types and the build list anything missing. Export `solid` from `scene.ts` as well to give it a solid table, as Classic does; without it, the design has the plain view only. [docs/SOUND.md](docs/SOUND.md) lists the moments that can have a sound. `test/designs/pond` is a small round example that is never released.
 
 ## Good to know
 - The engine picks the dice. The 3D dice are thrown in a physics world, and each is turned so that it lands on that number.

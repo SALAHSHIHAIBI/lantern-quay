@@ -102,6 +102,13 @@ const words: Words = {
     'seat-first': 'Take a seat first', 'other-seat': 'That is someone else\'s seat', 'no-seat': 'There is no such seat', full: 'The table is full', started: 'The game has already started', 'not-started': 'No game is running', 'screen-only': 'Do that on the big screen', 'few-seats': 'Add at least two players', gone: 'That game is no longer saved', 'token-taken': 'Someone has that piece',
     'bad-pass': 'That code has run out. Ask for a new one on your other device', 'not-let-in': 'The host said no', paused: 'The game is paused', 'ask-host': 'Only the host can do that', 'no-table': 'No table has that code', 'seat-cleared': 'Your seat was cleared. Join again', 'server-full': 'The server is full. Try again later', 'slow-down': 'Too many tries. Wait a few minutes', 'bad-message': 'That did not work', storage: 'The game could not be saved just then. Try again',
   },
+  remarks: {
+    gloat: ['Pleasure doing business.', 'Do wipe your feet on the way out.', 'I accept cash, cash, or cash.', 'Lovely place, isn\'t it? Expensive, too.'],
+    ouch: ['That was my holiday money.', 'My accountant will hear about this.', 'Daylight robbery. I respect it.', 'Put it on my tab. No? Fine.'],
+    buy: ['Needs work. So do I.', 'It has potential. Mostly for me.', 'I never even looked inside.', 'My cousin knows the seller.'],
+    build: ['Planning permission? What planning permission?', 'That wall is meant to lean.', 'Rent is going up. No reason.'],
+    jail: ['I was framed.', 'My lawyer is also in here.', 'At least the rent is low.'],
+  },
   sounds: {
     dice: [[1900, 0, 0.03, 'square', 0.25], [1500, 0.05, 0.03, 'square', 0.18]], step: [[420, 0, 0.05, 'triangle', 0.4]], gain: [[988, 0, 0.1], [1319, 0.08, 0.25]], pay: [[330, 0, 0.12], [262, 0.1, 0.2]],
     card: [[660, 0, 0.08, 'sine'], [880, 0.09, 0.14, 'sine']], build: [[523, 0, 0.09], [659, 0.09, 0.09], [784, 0.18, 0.2]], turn: [[587, 0, 0.12, 'sine'], [784, 0.11, 0.2, 'sine']], jail: [[196, 0, 0.3, 'sawtooth', 0.5], [147, 0.25, 0.5, 'sawtooth', 0.5]],

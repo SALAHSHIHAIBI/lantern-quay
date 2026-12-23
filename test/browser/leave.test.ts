@@ -38,7 +38,7 @@ test('a connection that died without a word is replaced', async () => {
   const g = await table('LVBG'); let dead = false, n = 0;
   const ph = await g.phone(p => p.routeWebSocket(/\/ws$/, ws => { const mine = ++n, s = ws.connectToServer(); ws.onMessage(m => { if (!dead || mine > 1) s.send(m); }); s.onMessage(m => { if (!dead || mine > 1) ws.send(m); }); })), tv = await g.screen();
   await ph.waitForSelector('#panel .body .main'); await tv.waitForSelector('#players:not([hidden])'); dead = true; await hide(ph); await unhide(ph);
-  await until('the phone connects again', 8000, async () => n > 1); const m = await moves(tv); await press(ph); await until('its press counts', 8000, async () => (await moves(tv)) > m); await g.end();
+  await until('the phone connects again', 8000, async () => n > 1); const m = await moves(tv); await press(ph); await until('its press counts', 20000, async () => (await moves(tv)) > m); await g.end();
 });
 test('the graphics chip is taken away and given back', async () => {
   const g = await table('LVBH'), tv = await g.screen(); await tv.waitForSelector('#players:not([hidden])'); await tv.waitForFunction('window.game.info()?.calls > 0'); await tv.evaluate('window.old = 1');

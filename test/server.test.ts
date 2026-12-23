@@ -160,3 +160,10 @@ test('surrender: a player for themselves, the host for someone who left, and nob
   await tv.cmd({ c: 'start' }); await l[0].until(() => l[0].view.game); assert.equal(await l[0].cmd({ c: 'surrender', seat: 1 }), 'other-seat'); assert.equal(await l[0].cmd({ c: 'act', seat: 1, a: { t: 'surrender' }, moves: 0 }), 'ok'); await tv.until(() => tv.view.game!.players[0].out); assert.equal(tv.view.game!.players[1].out, false);
   l[1].ws.close(); await tv.until(() => !tv.view.seats[1].online); assert.equal(await tv.cmd({ c: 'surrender', seat: 1 }), 'ok'); await tv.until(() => tv.view.status === 'finished'); assert.deepEqual(tv.view.game!.phase, { k: 'over', winner: 2 }); await s.app.close();
 });
+test('only the host sets the pace and how trades are shown, and starting, pausing and a restart of the server keep it', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'saves-')); let s = await serve(folder), tv = await s.link(); const a = await s.link(), h = await host(tv); await join1(a, h.code, 'Ann'); await tv.cmd({ c: 'addSeat', name: 'Host', pad: -1 });
+  assert.equal(await a.cmd({ c: 'set', pace: 'fast' }), 'ask-host'); assert.equal(await tv.cmd({ c: 'set', pace: 'warp' as 'fast' }), 'unknown'); assert.equal(await tv.cmd({ c: 'set', pace: 'fast' }), 'ok'); assert.equal(await tv.cmd({ c: 'set', trades: 'side' }), 'ok');
+  const kept = (v: View) => assert.deepEqual([v.room.pace, v.room.trades], ['fast', 'side']); assert.equal(await tv.cmd({ c: 'start' }), 'ok'); await a.until(() => a.view.game); kept(a.view);
+  await tv.cmd({ c: 'pause' }); await a.until(() => a.view.room.paused); kept(a.view); await tv.cmd({ c: 'resume' }); await a.until(() => !a.view.room.paused); kept(a.view); await tv.cmd({ c: 'restart' }); kept(tv.view);
+  await s.app.close(); s = await serve(folder); tv = await s.link(); await host(tv, { code: h.code, key: h.key }); kept(tv.view); await s.app.close(); rmSync(folder, { recursive: true, force: true });
+});
