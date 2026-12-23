@@ -9,17 +9,18 @@ import type { Look, MakeLook, Place, Words } from '../../client/contract.ts';
 import { BOARD } from '../../engine/board.ts';
 import { DIE_FACES, canvas, die, join, tint, wood } from '../../client/three/parts.ts';
 
-const CORNER = 1.6, SIDE = 9 + 2 * CORNER, HALF = SIDE / 2, TOP = 0.16, BAR = 0.36, INK = '#1d2b25', PAPER = '#f7f1df', FIELD = '#bfdcc4';
+export const CORNER = 1.6, SIDE = 9 + 2 * CORNER, HALF = SIDE / 2, TOP = 0.16, BAR = 0.36, INK = '#1d2b25', PAPER = '#f7f1df', FIELD = '#bfdcc4';
 const quarter = (i: number) => Math.floor(i / 10), isCorner = (i: number) => i % 10 === 0;
 /** Turns a point given for the bottom side (x along it, z outward) to the side a space is on. */
-function place(i: number, x: number, z: number, w: number, d: number, y = TOP): Place {
+export function place(i: number, x: number, z: number, w: number, d: number, y = TOP): Place {
   const k = i % 10, along = k ? HALF - CORNER - (k - 0.5) + x : HALF - CORNER / 2 + x, out = HALF - CORNER / 2 + z, q = quarter(i);
   const [px, pz] = [[along, out], [-out, along], [-along, -out], [out, -along]][q];
   return { x: px, y, z: pz, w, d, turn: (-q * Math.PI) / 2 };
 }
 
 // ---- The printed board ----
-function print(c: CanvasRenderingContext2D, S: number, w: Words) {
+/** `solid` leaves out what the solid table builds as models: the pictures on the spaces, and the painted town in the middle. */
+export function print(c: CanvasRenderingContext2D, S: number, w: Words, solid = false) {
   const u = S / SIDE, title = 'Josefin, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
   c.fillStyle = FIELD; c.fillRect(0, 0, S, S);
   const text = (s: string, x: number, y: number, size: number, weight = 600, font = title, max = 0.92) => { // wraps on spaces, and shrinks a long word
@@ -34,14 +35,17 @@ function print(c: CanvasRenderingContext2D, S: number, w: Words) {
     c.fillStyle = PAPER; c.fillRect(0, 0, W, CORNER); c.strokeStyle = INK; c.lineWidth = 0.022;
     c.fillStyle = INK;
     if (b.kind === 'street') { c.fillStyle = w.groups[b.group].color; c.fillRect(0, 0, 1, BAR); c.strokeRect(0, 0, 1, BAR); c.fillStyle = INK; text(w.spaces[i], 0.5, 0.53, 0.17, 700); }
-    else if (k) text(w.spaces[i], 0.5, 0.21, 0.165, 700);
+    else if (k) text(w.spaces[i], 0.5, solid ? 0.6 : 0.21, 0.165, 700);
     if (k && 'price' in b) text(w.money(b.price), 0.5, 1.45, 0.185, 700); if (b.kind === 'tax') text(`Pay ${w.money(b.amount)}`, 0.5, 1.45, 0.16, 700);
+    if (!solid) {
     if (b.kind === 'station') { c.fillStyle = '#2b2f33'; train(c, 0.5, 0.88); } if (b.kind === 'tax') { c.fillStyle = '#a87a16'; gem(c, 0.5, 0.92); }
     if (b.kind === 'utility') { c.fillStyle = i === 12 ? '#d99a12' : '#2f7fb8'; i === 12 ? bolt(c, 0.5, 0.88) : drop(c, 0.5, 0.9); }
     if (b.kind === 'card') { c.fillStyle = w.decks[b.deck].color; if (b.deck) chest(c, 0.5, 0.95); else text('?', 0.5, 0.98, 0.85, 700); }
+    }
     if (!k) corner(c, b.kind, w, i, text);
     c.strokeStyle = INK; c.lineWidth = 0.022; c.strokeRect(0, 0, W, CORNER); c.restore();
   });
+  if (solid) return;
   // The middle: a border, the title and the two card spots.
   c.save(); c.translate(S / 2, S / 2); c.scale(u, u); const m = HALF - CORNER; c.strokeStyle = INK; c.lineWidth = 0.03; c.strokeRect(-m, -m, 2 * m, 2 * m); c.lineWidth = 0.012; c.strokeRect(-m + 0.14, -m + 0.14, 2 * m - 0.28, 2 * m - 0.28);
   skyline(c, m);
@@ -86,11 +90,11 @@ function corner(c: C, kind: string, w: Words, i: number, text: (s: string, x: nu
 }
 
 // ---- The pieces, each about one unit tall, facing the player ----
-const lathe = (pts: number[], n = 40) => { const v: Vector2[] = []; for (let i = 0; i < pts.length; i += 2) v.push(new Vector2(pts[i], pts[i + 1])); return new LatheGeometry(v, n); };
-const wedge = (pts: number[], depth: number, bevel = 0.02) => { const s = new Shape(); for (let i = 0; i < pts.length; i += 2) i ? s.lineTo(pts[i], pts[i + 1]) : s.moveTo(pts[0], pts[1]); return new ExtrudeGeometry(s, { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2 }).translate(0, 0, -depth / 2); };
-const at = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => (g: BufferGeometry) => { g.rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z); };
+export const lathe = (pts: number[], n = 40) => { const v: Vector2[] = []; for (let i = 0; i < pts.length; i += 2) v.push(new Vector2(pts[i], pts[i + 1])); return new LatheGeometry(v, n); };
+export const wedge = (pts: number[], depth: number, bevel = 0.02) => { const s = new Shape(); for (let i = 0; i < pts.length; i += 2) i ? s.lineTo(pts[i], pts[i + 1]) : s.moveTo(pts[0], pts[1]); return new ExtrudeGeometry(s, { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2 }).translate(0, 0, -depth / 2); };
+export const at = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => (g: BufferGeometry) => { g.rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z); };
 const BRASS = '#d9a93a', CREAM = '#fff6e0', DARK = '#23282c';
-const PIECES: ((c: string) => BufferGeometry[])[] = [
+export const PIECES: ((c: string) => BufferGeometry[])[] = [
   c => [ // car
     tint(new RoundedBoxGeometry(1.15, 0.3, 0.56, 3, 0.1), c, at(0, 0.32, 0)), tint(new RoundedBoxGeometry(0.58, 0.32, 0.48, 3, 0.1), c, at(-0.08, 0.57, 0)), tint(new BoxGeometry(0.44, 0.17, 0.5), '#bfe3f2', at(-0.08, 0.58, 0)), tint(new BoxGeometry(0.6, 0.16, 0.36), '#bfe3f2', at(-0.08, 0.58, 0)),
     ...[-0.34, 0.34].flatMap(x => [-0.27, 0.27].flatMap(z => [tint(new CylinderGeometry(0.17, 0.17, 0.12, 20), DARK, at(x, 0.17, z, Math.PI / 2)), tint(new CylinderGeometry(0.08, 0.08, 0.14, 14), BRASS, at(x, 0.17, z, Math.PI / 2))])),

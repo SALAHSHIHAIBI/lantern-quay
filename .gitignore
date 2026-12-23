@@ -7,3 +7,4 @@ saves/
 *.tmp.mjs
 *.tmp.*
 deploy/private.json
+dist-sample/

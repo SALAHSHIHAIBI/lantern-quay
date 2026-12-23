@@ -1,0 +1,8 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Dodgy Investors 3D sample</title>
+<meta name="claude:search" content="A playable sample of the board game Dodgy Investors on a solid 3D table. One person plays three computers: throw the dice, watch pieces walk, banknotes and deeds change hands, skip or change the pace, and preview a trade spotlight.">
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="sample.css"></head>
+<body><canvas id="board" aria-label="The board"></canvas><div id="shade"></div><div id="tags" aria-hidden="true"></div><section id="players"></section>
+<section id="side"><div id="say" role="status"></div><div id="info"></div><div id="local" class="panel" hidden></div><ol id="feed"></ol></section>
+<div id="trade" hidden></div><div id="card" hidden></div>
+<nav id="bar"><button id="skip" disabled>Skip</button><span role="group" aria-label="Pace"><button data-pace="1" class="on">Relaxed</button><button data-pace="1.6">Brisk</button><button data-pace="2.6">Fast</button></span><button id="tradebtn">Show a trade</button><button id="motion">Animations: full</button><button id="view">Reset view</button><button id="snd">Sound on</button><button id="again">Start again</button></nav>
+<div id="load">Setting the table…</div><script type="module" src="sample.js"></script></body></html>

@@ -13,3 +13,10 @@ export function play(name: SoundName, vol = 1) {
     o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + len);
   }
 }
+let hiss: AudioBuffer | null = null;
+/** A short knock, for things that touch: dice on felt, paper on wood. `loud` from 0 to 1. */
+export function clack(loud: number, pitch = 900 + Math.random() * 700) {
+  if (!ctx || ctx.state !== 'running' || !sound.on) return;
+  if (!hiss) { hiss = ctx.createBuffer(1, ctx.sampleRate * 0.12, ctx.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.014)); }
+  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = hiss; f.type = 'bandpass'; f.frequency.value = pitch; f.Q.value = 1.6; g.gain.value = 0.9 * loud; s.connect(f).connect(g).connect(ctx.destination); s.start();
+}

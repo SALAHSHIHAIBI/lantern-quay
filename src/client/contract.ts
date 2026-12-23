@@ -1,6 +1,6 @@
 // What every design must supply. The types make the build fail when anything is missing.
 // A design folder holds words.ts (used by phones and the big screen), scene.ts (3D, big screen only) and style.css.
-import type { Object3D, Scene, BufferGeometry, Material, Vector3 } from 'three';
+import type { Mesh, Object3D, Scene, BufferGeometry, Material, Vector3 } from 'three';
 import type { ErrorCode } from '../table/protocol.ts';
 
 /** Game wording. {curly} parts are filled in: p, q = players, n = money, space, a, b, thing. */
@@ -68,3 +68,17 @@ export interface Look {
   follow: number;
 }
 export type MakeLook = (words: Words) => Look | Promise<Look>;
+
+export interface Box { x: number; y: number; z: number; w: number; h: number; d: number }
+/** What the solid table needs on top of the flat one. */
+export interface SolidLook extends Look {
+  /** Where a player's money and deeds lie, or the bank's (-1), for a table of `n`. `w` is how much room there is. */
+  seat(i: number, n: number): Place;
+  plaque(name: string, color: string, ink: string, back: boolean): Mesh;
+  /** How far a name stands from the middle of its place. At the back it goes behind the money, or the board would hide it. */
+  standAt(z: number): number;
+  note: { geometry: BufferGeometry; w: number; thick: number; material(value: number): Material };
+  deed(space: number): Mesh;
+  card(deck: number): Mesh; deck(deck: number): Place;
+  felt: Box; solids: Box[];
+}
