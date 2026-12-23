@@ -1,0 +1,10 @@
+@import "../ui/base.css";
+body{height:100vh;height:100dvh;display:flex;flex-direction:column}[hidden]{display:none!important}
+main{flex:1;min-height:0;width:100%;max-width:640px;margin:0 auto}
+#join,#lobby{padding:28px 20px;color:#fff;overflow-y:auto}h1{font-size:42px;line-height:1.05;margin-bottom:22px}
+form{display:grid;gap:18px}label{display:grid;gap:6px;font-weight:700}input{font:inherit;font-size:22px;padding:12px;border:2px solid var(--line);border-radius:12px;width:100%}#code{text-transform:uppercase;letter-spacing:.2em}
+#join button{min-height:60px;font-size:20px}
+#lobby ul{list-style:none;padding:0;margin:0 0 18px}#lobby li{display:flex;align-items:center;gap:10px;background:var(--paper);color:var(--ink);padding:10px 14px;border-radius:12px;margin-bottom:8px}#lobby li b{flex:1}
+#lobby .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 18px}#lobby .on{background:#ffe08a}#lobby .wide{width:100%;min-height:64px;font-size:21px}
+#note{position:fixed;left:16px;right:16px;bottom:76px;background:var(--ink);color:#fff;padding:14px 16px;border-radius:12px;text-align:center;border:2px solid #fff}
+.acts .big{min-height:130px}
