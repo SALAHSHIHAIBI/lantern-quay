@@ -41,5 +41,5 @@ test('every design has every name, card and message, and its cards state the amo
       if (c.k === 'goto') assert.ok(text.includes(w.spaces[c.to]), `${w.id}: "${text}" should name ${w.spaces[c.to]}`);
     }));
   }
-  assert.ok(!JSON.stringify([pond.cards, pond.phrases, pond.errors]).match(/£|house|hotel|jail/i), 'the second design shares no wording with the first');
+  assert.ok(![...pond.cards.flat(), ...Object.values(pond.phrases), ...Object.values(pond.errors)].join('\n').match(/£|house|hotel|jail/i), 'the second design shares no wording with the first');
 });

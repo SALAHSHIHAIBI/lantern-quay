@@ -13,7 +13,8 @@
     "test": "node --test --test-force-exit --test-timeout=120000 test/*.test.ts",
     "typecheck": "tsc --noEmit",
     "test:browser": "node scripts/browser.mjs",
-    "simulate": "node scripts/simulate.ts"
+    "simulate": "node scripts/simulate.ts",
+    "release": "node deploy/release.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

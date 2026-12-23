@@ -1,0 +1,9 @@
+{
+  "distro": "the WSL distribution that runs the site",
+  "name": "a short name, used for the folder, the service, the Linux account and the database",
+  "host": "game.example.com",
+  "port": 8081,
+  "sparePort": 8082,
+  "folder": "/where/sites/live",
+  "node": "/path/to/node"
+}

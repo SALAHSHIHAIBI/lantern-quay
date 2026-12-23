@@ -1,0 +1,3 @@
+#!/bin/sh
+# Quick checks before anything is pushed. Turn on with: git config core.hooksPath .githooks
+npm run -s typecheck && npm test --silent

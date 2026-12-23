@@ -1,45 +1,45 @@
-# Lantern Quay
+# Dodgy Investors
 
-An original property-trading game for a big screen. 2 to 6 captains play with phones, game controllers, a TV remote, or against the computer.
+The classic property trading game in 3D, for two to eight players. One big screen shows the board. Phones are the controllers. You can also share a keyboard, a mouse or game controllers at the screen, or play against the computer.
+
+One engine runs every design. A design is a folder that changes the words, colours, pieces, dice, board and movement. It can't change a rule.
 
 ## Run it
-Needs Node 22.18 or newer.
+Needs Node 22.18 or newer, and a current Chrome, Edge, Safari or Firefox with WebGL.
 
 ```
 npm install
 npm run dev
 ```
-Open the printed address on the PC or TV browser. Phones scan the code, on the same Wi-Fi. If phones cannot connect, allow Node through the computer's firewall. Use `PORT=8090` for another port, and `PUBLIC_URL=https://…` if it is hosted online or the wrong address is shown.
+Open the printed address on the big screen. Phones on the same Wi-Fi scan the code. Games are kept in `saves/`. Set `PGDATABASE` (and the other `PG*` settings) to use PostgreSQL instead, `PORT` for another port, and `PUBLIC_URL` when it is hosted online.
 
-`dist/lantern-quay.html` is the big screen as one file with no server: computer players and shared controllers, but no phones.
-
-Other commands: `npm test`, `npm run typecheck`, `npm run simulate -- 1000 4 steady` (or `easy`, `sharp`, `mixed`).
+| Command | What it does |
+|---|---|
+| `npm test` | Every rule, saved games, the server and the split between engine and designs |
+| `npm run test:browser` | Plays each design in a real browser, on a big screen and a phone (uses Edge, or set `BROWSER_CHANNEL=chrome`) |
+| `npm run simulate -- 1000 4 mixed` | Computer games, with the rules checked after every action |
+| `npm run typecheck` | Types |
+| `npm run release` | All of the above, then puts the version online |
 
 ## How it fits together
-| Folder | Job |
-|---|---|
-| `src/engine` | Rules, board data, seeded random numbers, computer players. No graphics, clock or network. |
-| `src/room` | One table: seats, settings, timing of computer players. Runs in the server or in the page. |
-| `src/server` | Serves pages, relays messages over WebSocket, saves tables so a restart loses nothing. |
-| `src/ui` | Shared look and the control panel, used by both the phone and the big screen. |
-| `src/tv`, `src/phone` | The two pages. |
+| Folder | Job | May use |
+|---|---|---|
+| `src/engine` | Rules, prices, seeded dice and cards, computer players. Numbers and codes only: no names, currency or sentences | nothing |
+| `src/table` | One table: seats, starting, stopping and picking up games, and when the computer plays | engine |
+| `src/server` | Pages, messages, limits and the database | table, engine |
+| `src/client` | The big screen, the phone, the shared 3D parts, and the design contract (`contract.ts`) | table, engine |
+| `src/designs/*` | One folder for each design | the contract, the shared 3D parts and the board's numbers |
+| `deploy` | Release and rollback | |
 
-The flow is always: a client sends an action, `check()` accepts or refuses it, `apply()` returns the next state plus events, and the screens animate the events. Screens never decide a rule.
+`test/split.test.ts` fails when a folder uses something it may not. A client sends an action, the engine's `check()` accepts or refuses it, `apply()` returns the next state and what happened, the server saves both, and only then do the screens show it.
 
-## Decisions
-- **TypeScript and plain web pages, no game engine.** One language for rules, server and screens. Phones need no install, and TVs and PCs already have browsers.
-- **The server is in charge.** Phones cannot cheat, and never receive the dice seed or card order.
-- **Browser target is Chrome 85**, which covers Samsung and LG TVs from 2022 on.
-- **An original game**, with its own name, board, cards and art, so it can be released.
-- **"Lantern Quay" is a working title.** One web search found no game by that name. That is not a trademark check.
+## Add a design
+Make `src/designs/<name>/` with `words.ts`, `scene.ts` and `style.css`. The types and the build list anything missing. `test/designs/pond` is a small round example that is never released.
 
-## Platforms
-- **PC:** any browser. Controllers use the browser's Gamepad API.
-- **Smart TV:** its browser, or later a packaged app for Samsung (Tizen) and LG (webOS).
-- **PS5:** no normal browser. The hidden one cannot be given an address to type and is limited, so treat it as unsupported. A real PS5 version means joining PlayStation Partners and building a native client. The rules and server can stay, and the big screen would be rebuilt.
-
-## Not done yet
-- Testing on real TVs, real phones and real controllers. So far: automated Chromium runs, with a simulated controller.
-- Desktop installer, TV store packages, and online hosting.
-- Music, renaming a sofa player, and choosing a boat.
-- Balance: High Lookout is completed far more often than Spice Wharf (see `npm run simulate`).
+## Good to know
+- The engine picks the dice. The 3D dice are thrown in a physics world, and each is turned so that it lands on that number.
+- The dice seed and the card order never leave the server.
+- Unfinished games are kept for a week after they were last played. Finished and stopped games are kept for a day and can be picked up again.
+- Changes to the database only ever add things, so the previous version still works after a rollback.
+- The names, card wording and artwork are original. The rules are in [docs/RULES.md](docs/RULES.md).
+- Fonts: Josefin Sans and Figtree, both under the SIL Open Font License.

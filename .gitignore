@@ -5,3 +5,5 @@ test-results/
 saves/
 .work/
 *.tmp.mjs
+*.tmp.*
+deploy/private.json
