@@ -3,7 +3,7 @@ import { actor, bidding, deedsOf, ownsGroup, worth } from '../engine/engine.ts';
 import type { Event, Phase, Side } from '../engine/types.ts';
 import type { RecentGame, ToClient } from '../table/protocol.ts';
 import { PACES, type Command, type Pace, type View } from '../table/table.ts';
-import { clip, type RemarkKey, type SceneModule, type Words } from './contract.ts';
+import { clip, type Line, type RemarkKey, type SceneModule, type Words } from './contract.ts';
 import { listen, moveFocus } from './input.ts';
 import { Link, designFile, loadSounds, loadWords, myGames, redeem, store } from './link.ts';
 import { Panel, bidState, deedCard } from './panel.ts';
@@ -13,7 +13,7 @@ import type { Lineup } from './three/cast.ts';
 import { badge, chip, describe, esc, nameOf, say } from './say.ts';
 import { answer, gameList, gone, isPhone, knockList, linkCard, privateLink, qr, roomCard, seatList, shareCard, upToDate } from './shared.ts';
 import { PARTS, hush, lead, play, playMusic, sound, speak, tune, useSounds, voices, wake, type Part } from './sound.ts';
-import { Chooser, Story, type Cue } from './story.ts';
+import { Chooser, Patience, Story, type Cue } from './story.ts';
 import { Board3D } from './three/board.ts';
 import { MOTIONS, type Motion, type Stage } from './three/stage.ts';
 import { Table3D } from './three/table3d.ts';
@@ -97,9 +97,19 @@ function remark(v: View, p: number, k: RemarkKey) { const list = words.remarks?.
 // The commentators. The game never waits for them, and they only talk where their volume is up: at first, that is the screen that opened the table.
 let story = new Story(), chooser: Chooser | null = null;
 function comment(cue: Cue | null, piece: number) {
-  if (!cue || !chooser || skipping || hurry || !voices.on) return; const lines = chooser.pick(cue.when, piece, voices.now, voices.busy); if (!lines) return;
-  const ch = chooser; void speak(lines.map(l => designFile(words.id, `talk/${clip(l)}`))).then(at => { if (at !== null) ch.done(at); });
+  if (!cue || !chooser || skipping || hurry || !voices.on) return; const lines = chooser.pick(cue.when, piece, voices.now, voices.busy); if (lines) void tell(lines);
 }
+async function tell(lines: Line[]) { const ch = chooser!, at = await speak(lines.map(l => designFile(words.id, `talk/${clip(l)}`))); if (at !== null) ch.done(at); }
+// Reminders for a player who has not rolled or has not ended their turn. They stop as soon as somebody does something.
+const patience = new Patience(); let nagging = false;
+function stir() { patience.touch(voices.now); if (nagging) hush(); }
+function remind() {
+  const v = view, s = v?.game, k = s?.phase.k, what = k === 'roll' ? 'roll' : k === 'manage' ? 'end' : null, p = s ? actor(s) : -1, seat = v?.seats[p];
+  const idle = !v || !what || !seat || seat.kind === 'bot' || seat.auto || !seat.online || v.room.paused || busy || queue.length || document.hidden, n = patience.due(idle ? '' : `${v.moves}/${what}/${p}`, voices.now);
+  if (menuOpen || voices.busy || !voices.on) { patience.touch(voices.now); return; }
+  const lines = n >= 0 && chooser ? chooser.nudge(what!, seat!.token, n, voices.now) : null; if (lines) { nagging = true; void tell(lines).finally(() => { nagging = false; }); }
+}
+setInterval(remind, 500); for (const e of ['pointerdown', 'keydown']) addEventListener(e, stir, true);
 /** Straight to the next turn. Only on this screen: others see everything in their own time. */
 function skip(on: boolean) { skipping = on; if (on) { skipped = true; hush(); $('trade').hidden = true; } board?.jump(on || hurry || asleep); $('skip').classList.toggle('on', on); $('skip').textContent = on ? 'Skipping this turn' : 'Skip'; }
 /** This screen has fallen behind the others, so catch up. */
@@ -108,7 +118,7 @@ function keepUp(v: View) { const behind = queue.filter(q => q.events.length).len
 async function showEvent(e: Event, v: View, before: View | null, row: number) {
   const s = v.game!, who = names(v), b = board, text = describe(words, e, who, s); if (e.e === 'turn') { said = false; built = 0; if (skipping) skip(false); } keepUp(v);
   if (e.e !== 'card') headline(text); if (!['turn', 'dice', 'bid', 'pass', 'between'].includes(e.e)) feed(text);
-  if (chooser) { const cue = story.see(e, s); comment(cue, v.seats[cue?.p ?? -1]?.token ?? -1); }
+  if (chooser) { const deal = before?.game?.phase, cue = story.see(e, s, deal?.k === 'trade' ? deal : null); comment(cue, v.seats[cue?.p ?? -1]?.token ?? -1); }
   switch (e.e) {
     case 'turn': mark(e.p); play('turn'); void b?.focus(e.p); await wait(1200); return;
     case 'dice': await b?.roll(e.p, e.dice, v.moves * 7919 + v.code.charCodeAt(0) * 31 + v.code.charCodeAt(3), e.how); return;
@@ -174,7 +184,7 @@ function away(v: View, now: number) {
 }
 const local = new Panel($('local'), null as unknown as Words, a => view?.game && link.cmd({ c: 'act', seat: mine(view), a, moves: view.moves }), (n, x, y) => { shake(n, x, y); link.send({ m: 'hold', n, x, y }); });
 /** The dice on the board move in the hand of whoever is about to throw, here or on their phone. */
-function shake(n: number, x: number, y: number) { if (!busy && !queue.length) board?.hold(n, x, y); }
+function shake(n: number, x: number, y: number) { stir(); if (!busy && !queue.length) board?.hold(n, x, y); }
 function render(v: View) {
   const s = v.game; $('menubtn').hidden = false; $('away').hidden = true; const stopped = !!s && !!v.room.paused, room = $('room'), newly = room.hidden; room.hidden = !stopped; if (stopped) { room.innerHTML = `<div>${roomCard(words, v)}<button data-m="copy">Copy the link for friends</button></div>`; if (newly && !menuOpen) focusFirst(room); } $('players').hidden = $('side').hidden = !s;
   if (!s) { cash = []; pieces = ''; board?.players([]); board?.sync(null, -1); board?.highlight(null); fit(); $('feed').innerHTML = ''; lobby(v); if (menuOpen) menu(); return; }
@@ -346,7 +356,7 @@ const link = new Link(() => (mode === 'host' ? { m: 'host', ...saved() } : mode 
   else if (m.m === 'gone') out(words.errors[m.code]);
   else if (m.m === 'view' && mode === 'guest' && token && m.v.you < 0) out('You are no longer at this table');
   else if (m.m === 'shared') { pass = m.pass; sheet = 'share'; menu(); focusFirst($('menu')); }
-  else if (m.m === 'view') { knocks = m.knocks; $('knocks').innerHTML = knockList(words, m.v, knocks); { const fresh = $('knocks').hidden && knocks.length; $('knocks').hidden = !knocks.length; if (fresh) { play('bid'); if (!menuOpen && !(m.v.game && !m.v.room.paused) && document.activeElement?.tagName !== 'INPUT') focusFirst($('knocks')); } } const kind = `${m.v.code}${m.v.status}`; if (!m.v.game && kind !== watching) link.send({ m: 'recent' }); watching = kind; queue.push(m.v); void pump(); }
+  else if (m.m === 'view') { if (m.v.moves !== view?.moves) stir(); knocks = m.knocks; $('knocks').innerHTML = knockList(words, m.v, knocks); { const fresh = $('knocks').hidden && knocks.length; $('knocks').hidden = !knocks.length; if (fresh) { play('bid'); if (!menuOpen && !(m.v.game && !m.v.room.paused) && document.activeElement?.tagName !== 'INPUT') focusFirst($('knocks')); } } const kind = `${m.v.code}${m.v.status}`; if (!m.v.game && kind !== watching) link.send({ m: 'recent' }); watching = kind; queue.push(m.v); void pump(); }
   else if (m.m === 'hold') shake(m.n, m.x, m.y);
   else if (m.m === 'recent') { recent = m.games; if (view && !view.game) lobby(view); }
   else if (m.m === 'error' && words) { if (mode !== 'host' && !view) { link.stop(); void ask(words.errors[m.code]); return; } note(words.errors[m.code]); local.free(); }

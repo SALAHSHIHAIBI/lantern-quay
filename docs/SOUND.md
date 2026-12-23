@@ -27,8 +27,9 @@ Sound belongs to a design. Its `sounds.ts` lists recordings for the moments belo
 
 ## Voices and commentary
 
-- Commentators speak only at the big moments in `MOMENTS`. A design's `talk.ts` holds short exchanges for each: `any` for everybody, `own` for one piece. The recording of a line is `talk/<clip(line)>`, a name made from its words, so a changed line needs a new recording. `test/story.test.ts` finds missing and forgotten ones.
+- Commentators speak at the moments in `MOMENTS`, about twice a minute. `PAUSE` in `story.ts` says how much silence each moment needs before it. Lines in `any` name no piece, so that another design can share them. A design's `talk.ts` holds short exchanges for each: `any` for everybody, `own` for one piece. The recording of a line is `talk/<clip(line)>`, a name made from its words, so a changed line needs a new recording. `test/story.test.ts` finds missing and forgotten ones.
 - `Story` in `story.ts` follows the events and says what is worth a word. `Chooser` picks the words, leaves pauses, and does not repeat a line for twenty minutes. Neither touches the page, so both are tested without a browser.
+- `nudge` holds reminders for a player who has not rolled or not ended their turn. They get less friendly each time, `GAPS` in `story.ts` says when, and they stop when somebody presses anything, shakes the dice or moves. `call`, in `own`, says which piece is meant.
 - `comment()` in `screen.ts` joins them to `speak()`. Players are called by their piece, because the recordings are made beforehand.
 - `line.on` in `screen.ts` hears the line-up before a game: `land`, `picture` and `sure`. Commentators could introduce people there.
 - `remark()` in `screen.ts` picks what a computer player says, from `remarks` in the design's words. Every screen picks the same line. `board.speak()` shows it.

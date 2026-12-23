@@ -24,12 +24,24 @@ test('volumes and mute are chosen in the menu, and remembered', async () => {
   assert.deepEqual(errors, []); await page.close();
 });
 
-test('the commentators speak when somebody gives up and when somebody wins, and hold nothing up', async () => {
+test('the commentators remind a slow player, speak when somebody gives up and when somebody wins, and hold nothing up', async () => {
   const g = await table.setUp('TALK', 'classic', [{ kind: 'screen' }, { kind: 'bot' }], () => {});
   const page = await browser.newPage(), errors: string[] = [], said: string[] = []; page.on('pageerror', e => errors.push(e.message)); page.on('response', r => { if (r.url().includes('/talk/')) { said.push(r.url()); assert.equal(r.status(), 200); } });
   await page.addInitScript(x => localStorage.setItem('di-table', x), g.screen); await page.goto(table.url); await page.waitForSelector('#local [data-id=roll]');
-  assert.deepEqual(said, [], 'nothing big has happened');
+  assert.deepEqual(said, [], 'nothing has happened');
+  await page.mouse.click(5, 5); for (const end = Date.now() + 40000; said.length < 2; await page.waitForTimeout(200)) assert.ok(Date.now() < end, 'nobody was reminded to roll');
+  await page.waitForFunction(() => (window as any).game.idle()); said.length = 0;
   await page.evaluate(`document.body.insertAdjacentHTML('beforeend', '<button id=zz style="position:fixed;inset:0 auto auto 0;z-index:99" data-c=\\'{"c":"surrender","seat":0}\\'>x</button>')`); await page.click('#zz');
   for (const end = Date.now() + 30000; said.length < 2; await page.waitForTimeout(200)) assert.ok(Date.now() < end, `${said.length} lines`);
   await page.waitForFunction(() => (window as any).game.idle(), null, { timeout: 30000 }); assert.deepEqual(errors, []); await page.close();
+});
+
+test('a reminder stops in the middle of a word when the player picks up the dice on their phone, and stays away while they hold them', async () => {
+  const g = await table.setUp('NAGS', 'classic', [{ kind: 'phone', name: 'Ann' }, { kind: 'phone', name: 'Ben' }], () => {}), page = await browser.newPage();
+  await page.addInitScript(x => { localStorage.setItem('di-table', x); localStorage.setItem('di-vol-music', 'off'); localStorage.setItem('di-vol-effects', 'off'); const w = window as any, P = AudioBufferSourceNode.prototype, start = P.start, stop = P.stop; w.said = []; P.start = function (...a) { const me = { over: false, cut: false }; w.said.push(me); this.addEventListener('ended', () => { me.over = true; }); w.last = [this, me]; return start.apply(this, a); }; P.stop = function (...a) { if (w.last?.[0] === this && !w.last[1].over) w.last[1].cut = true; return stop.apply(this, a); }; }, g.screen);
+  await page.goto(table.url); const c = await browser.newContext({ viewport: { width: 390, height: 750 }, hasTouch: true, isMobile: true }), ph = await c.newPage(); await ph.addInitScript(x => localStorage.setItem('di-seat-NAGS', x), g.phone(0)); await ph.goto(`${table.url}/join/NAGS`); await ph.waitForSelector('.cup');
+  await page.waitForFunction(() => (window as any).game?.info()?.calls > 0 && (window as any).game.idle()); await page.mouse.click(5, 5); await page.waitForFunction(() => (window as any).said.some((x: any) => !x.over), null, { timeout: 40000, polling: 50 });
+  const at = (await ph.locator('.cup').boundingBox())!, cdp = await c.newCDPSession(ph), touch = (type: 'touchStart' | 'touchEnd') => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: at.x + 90, y: at.y + 90 }] });
+  await touch('touchStart'); await page.waitForFunction(() => (window as any).said.at(-1).cut, null, { timeout: 1500 }); const n = await page.evaluate('said.length'); await page.waitForTimeout(17000); assert.equal(await page.evaluate('said.length'), n, 'the dice are in the hand, so nobody complains'); await touch('touchEnd');
+  await page.waitForFunction(() => (window as any).game.state().moves === 1, null, { timeout: 15000 }); await c.close(); await page.close();
 });
