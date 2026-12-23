@@ -5,6 +5,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { test } from 'node:test';
 import { problems } from '../src/client/say.ts';
 import classic from '../src/designs/classic/words.ts';
+import manchester from '../src/designs/manchester/words.ts';
 import { CARDS } from '../src/engine/board.ts';
 import pond from './designs/pond/words.ts';
 
@@ -29,11 +30,11 @@ test('the engine and the table contain no currency, no names and no sentences', 
     const code = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/console\.error\(.*|throw new Error\(.*/g, '');
     assert.ok(!/[£$€](?!\{)/.test(code), `${f} has a currency sign`);
     for (const [, s] of code.matchAll(/'([^'\n]*)'/g)) assert.ok(s.includes('/') || !/\s\w+\s/.test(s) , `${f} has a sentence: ${s}`);
-    for (const w of [classic, pond]) for (const n of [...w.spaces, ...w.tokens.map(t => t.name)]) if (n.length > 4) assert.ok(!code.includes(`'${n}'`), `${f} names ${n}`);
+    for (const w of [classic, manchester, pond]) for (const n of [...w.spaces, ...w.tokens.map(t => t.name)]) if (n.length > 4) assert.ok(!code.includes(`'${n}'`), `${f} names ${n}`);
   }
 });
 test('every design has every name, card and message, and its cards state the amounts the engine uses', () => {
-  for (const w of [classic, pond]) {
+  for (const w of [classic, manchester, pond]) {
     assert.deepEqual(problems(w), []);
     CARDS.forEach((deck, d) => deck.forEach((c, i) => {
       const text = w.cards[d][i];
@@ -42,4 +43,10 @@ test('every design has every name, card and message, and its cards state the amo
     }));
   }
   assert.ok(![...pond.cards.flat(), ...Object.values(pond.phrases), ...Object.values(pond.errors)].join('\n').match(/£|house|hotel|jail/i), 'the second design shares no wording with the first');
+});
+test('Manchester sounds the same as Classic, and has its own places, cards and pieces', () => {
+  assert.deepEqual(manchester.sounds, classic.sounds);
+  const same = (a: string[], b: string[]) => a.filter(x => b.includes(x));
+  assert.deepEqual(same(manchester.cards.flat(), classic.cards.flat()), []); assert.deepEqual(same(manchester.tokens.map(t => t.name), classic.tokens.map(t => t.name)), []);
+  assert.ok(!Object.values({ ...manchester.phrases, ...manchester.errors }).join('\n').match(/\b(house|houses|hotel|hotels|jail)\b/i), 'no Classic wording is left over');
 });
