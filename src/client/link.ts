@@ -87,3 +87,7 @@ export async function loadWords(id: string) {
   const url = designFile(id, 'words.js');
   return (await import(url)).default as import('./contract.ts').Words;
 }
+export async function loadSounds(id: string) {
+  const url = designFile(id, 'sounds.js');
+  try { return (await import(url)).default as import('./contract.ts').Sounds; } catch { return {}; }
+}

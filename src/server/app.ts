@@ -19,7 +19,7 @@ export interface Options {
 export const LIMITS = { tables: 500, perAddress: 60, newTables: 30, wrongCodes: 40, messages: 60 };
 const MINUTE = 60e3, UNLOAD = 5 * MINUTE, BEAT = 20e3, PASS = 5 * MINUTE;
 const TYPES: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json',
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.mp3': 'audio/mpeg',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.txt': 'text/plain; charset=utf-8',
 };
 const HEADERS = {

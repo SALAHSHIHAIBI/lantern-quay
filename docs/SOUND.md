@@ -1,6 +1,6 @@
 # Where sound plugs in
 
-Sound belongs to a design. Today a design lists short notes in `words.ts`, and `src/client/sound.ts` plays them. No audio files are loaded yet. Everything that makes a sound calls `play(name, loudness)` in `sound.ts`, so recordings, music or voices can replace the notes there without touching the board or the rules.
+Sound belongs to a design. Its `sounds.ts` lists recordings for the moments below and music. All of it is optional: a moment without a recording plays the short notes in `words.ts`. `src/client/sound.ts` plays everything through two volumes: music and effects. Settings in the menu changes them, and each browser remembers its own. Where every recording comes from is in `src/designs/classic/audio/SOURCES.md`.
 
 ## Moments with a sound
 
@@ -27,8 +27,10 @@ Sound belongs to a design. Today a design lists short notes in `words.ts`, and `
 
 ## Voices and commentary
 
-- `showEvent` in `screen.ts` is the one place that goes through what happened, in order, one thing at a time. `describe()` in `say.ts` gives the sentence on the screen for each event. A commentator would start there.
-- `line.on` in `screen.ts` hears the line-up before a game: `land` when a new player drops in, `picture` when the camera takes one, and `sure` when somebody has settled on a piece. It gives the piece, and `alias` and `past` in the design's `tokens` say who that is. A commentator would introduce players here.
+There are none yet. These are the places to start:
+
+- `showEvent` in `screen.ts` is the one place that goes through what happened, in order, one thing at a time. `describe()` in `say.ts` gives the sentence on the screen for each event.
+- `line.on` in `screen.ts` hears the line-up before a game: `land`, `picture` and `sure`. `alias` and `past` in the design's `tokens` say who a piece is.
 - `remark()` in `screen.ts` picks what a computer player says, from `remarks` in the design's words. Every screen picks the same line. `board.speak()` shows it.
 
 ## Rules to keep
@@ -37,5 +39,5 @@ Sound belongs to a design. Today a design lists short notes in `words.ts`, and `
 - Skip ends whatever is being shown. While `skipping` or `hurry` is set, start nothing long, and stop what is playing when `skip(true)` is called.
 - Pace changes how long things take (1, 1.6 or 2.6 times as fast), so a long sound should be able to end early.
 - Browsers allow sound only after a press. `wake()` is called on every press.
-- Several screens can stand in one room. Only the screen that opened the table (`mode === 'host'`) should talk.
+- Several screens can stand in one room. Music starts off everywhere except on the screen that opened the table (`lead`), and any voice should do the same. The board inside a phone's page never has music.
 - A design may not import from `sound.ts`: it supplies names, notes and files, and the client plays them. `test/split.test.ts` checks this.

@@ -43,6 +43,14 @@ export interface Words {
   remarks?: Record<RemarkKey, string[]>;
 }
 
+/** Recordings, in a design's sounds.ts. All of it is optional: a sound without a recording plays the notes in `Words`. */
+export interface Sounds {
+  /** One of `files` is picked each time, or all of them follow each other when `together`. `loud` is 1 unless it says otherwise. */
+  effects?: Partial<Record<SoundName | TouchName, { files: string[]; loud?: number; together?: boolean }>>;
+  /** Played one after another, quietly, for as long as the table is open. */
+  music?: { name: string; file: string }[];
+}
+
 /** An area on the board. `turn` is which way someone standing there faces, in radians. */
 export interface Place { x: number; y: number; z: number; w: number; d: number; turn: number }
 export interface Shot { from: [number, number, number]; at: [number, number, number] }

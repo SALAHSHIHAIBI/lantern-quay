@@ -5,14 +5,14 @@ import type { RecentGame, ToClient } from '../table/protocol.ts';
 import { PACES, type Command, type Pace, type View } from '../table/table.ts';
 import type { RemarkKey, SceneModule, Words } from './contract.ts';
 import { listen, moveFocus } from './input.ts';
-import { Link, designFile, loadWords, myGames, redeem, store } from './link.ts';
+import { Link, designFile, loadSounds, loadWords, myGames, redeem, store } from './link.ts';
 import { Panel, deedCard } from './panel.ts';
 import { Stick } from './throw.ts';
 import { Picker } from './pick.ts';
 import type { Lineup } from './three/cast.ts';
 import { badge, chip, describe, esc, nameOf, say } from './say.ts';
 import { answer, gameList, gone, isPhone, knockList, linkCard, privateLink, qr, roomCard, seatList, shareCard, upToDate } from './shared.ts';
-import { play, sound, tune, useSounds, wake } from './sound.ts';
+import { PARTS, lead, play, playMusic, sound, tune, useSounds, wake, type Part } from './sound.ts';
 import { Board3D } from './three/board.ts';
 import { MOTIONS, type Motion, type Stage } from './three/stage.ts';
 import { Table3D } from './three/table3d.ts';
@@ -54,7 +54,7 @@ const born = Date.now();
 function reload() { const again = () => { if (!document.hidden) location.reload(); }; document.addEventListener('visibilitychange', again); setTimeout(again, Math.max(500, 5000 - (Date.now() - born))); }
 async function design(id: string) {
   if (words?.id === id && board && shown === `${id}${flat}`) return;
-  words = await loadWords(id); document.title = words.title; useSounds(words); local.w = words; board?.stop(); board = null; pieces = ''; shown = `${id}${flat}`; $('whole').hidden = true;
+  words = await loadWords(id); document.title = words.title; useSounds(words, await loadSounds(id)); local.w = words; board?.stop(); board = null; pieces = ''; shown = `${id}${flat}`; $('whole').hidden = true;
   const old = $('board'), el = old.cloneNode() as HTMLCanvasElement; old.replaceWith(el);
   // The dice on the board can be picked up and thrown as well. Then it is not a turn of the table, or a press on a space.
   let grabbed = false; el.addEventListener('pointerdown', e => { grabbed = !e.button && !busy && !menuOpen && local.rolls && !!board?.onDice(e.clientX, e.clientY); if (grabbed) { e.stopImmediatePropagation(); local.hand.start(e); } });
@@ -240,8 +240,9 @@ function menu() {
   // One short list. What is needed less often is one step further.
   const back = '<div class="two"><button data-m="back">Back</button><button data-m="close" class="main">Done</button></div>', host = g && !over && v.host;
   if (sheet === 'settings') {
-    const row = (m: string, name: string, now: string) => `<button data-m="${m}" class="set"><span>${name}</span><b>${now}</b></button>`;
-    el.innerHTML = `<div><h2>Settings</h2>${row('sound', 'Sound', sound.on ? 'On' : 'Off')}${hasSolid ? row('look', 'View', flat ? '2D' : '3D') : ''}${row('motion', 'Animations', cap(motion))}${row('full', 'Full screen', document.fullscreenElement ? 'On' : 'Off')}${v.host ? `<h3>For everyone</h3>${row('pace', 'Pace', cap(v.room.pace ?? 'relaxed'))}${row('trades', 'Agreed trades', v.room.trades === 'side' ? 'At the side' : 'Pause to show')}` : ''}${back}</div>`; return;
+    const row = (m: string, name: string, now: string, more = '') => `<button data-m="${m}" ${more} class="set"><span>${name}</span><b>${now}</b></button>`;
+    const part: Record<Part, string> = { music: 'Music', effects: 'Sound effects' };
+    el.innerHTML = `<div><h2>Settings</h2>${row('mute', 'Sound', sound.on ? 'On' : 'Off')}${PARTS.filter(sound.has).map(p => row('vol', part[p], cap(sound.level(p)), `data-p="${p}" ${sound.on ? '' : 'disabled'}`)).join('')}${hasSolid ? row('look', 'View', flat ? '2D' : '3D') : ''}${row('motion', 'Animations', cap(motion))}${row('full', 'Full screen', document.fullscreenElement ? 'On' : 'Off')}${v.host ? `<h3>For everyone</h3>${row('pace', 'Pace', cap(v.room.pace ?? 'relaxed'))}${row('trades', 'Agreed trades', v.room.trades === 'side' ? 'At the side' : 'Pause to show')}` : ''}${back}</div>`; return;
   }
   if (sheet === 'game') { el.innerHTML = `<div><h2>Players and game</h2>${seats}${host ? '<h3>For everyone</h3><button data-m="restart">Restart with the same players</button><button class="warn" data-m="end">Stop this game</button><small>A stopped game can be picked up again for a day.</small>' : ''}${back}</div>`; return; }
   el.innerHTML = `<div>${last}${over && v.host ? `<button class="main" ${c({ c: 'restart' })}>Play again</button><button ${c({ c: 'lobby' })}>Change players</button>` : ''}<button data-m="close" class="${over && v.host ? '' : 'main'}">${over ? 'Look at the board' : g ? 'Keep playing' : 'Close'}</button>${host && mode === 'host' && !v.room.paused ? `<button ${c({ c: 'pause' })}>Pause the game</button>` : ''}<button data-m="invite">Invite friends</button>${plays ? '<button data-m="share">Use another device too</button>' : ''}<button data-m="settings">Settings</button>${seats || host ? '<button data-m="game">Players and game</button>' : ''}<button data-m="leave">Go to the start page</button><p>Table <b>${esc(v.code)}</b>, version ${VERSION}</p></div>`;
@@ -260,7 +261,7 @@ async function ask(error = '') {
   if (lined) endLineup(); $('rest').innerHTML = `${hello()}<div class="setup"><h2>Join table ${esc(table)}</h2><form class="line" data-f="join"><input id="name" maxlength="14" autocomplete="nickname" placeholder="Your name" aria-label="Your name" value="${esc(name)}"><button class="main">Take a seat</button></form><p>You see the board here, and play only for yourself.</p><hr><button data-m="watch">Only watch</button><button data-m="home">Go to the start page</button></div>`;
   $('name').focus(); if (error) note(error);
 }
-function open(m: typeof mode) { mode = m; link.open(); }
+function open(m: typeof mode) { mode = m; lead(m === 'host'); playMusic(!inside); link.open(); }
 document.addEventListener('submit', e => {
   e.preventDefault(); wake(); const f = e.target as HTMLFormElement, value = f.querySelector('input')!.value.trim();
   if (f.dataset.f === 'me') { store.set('name', name = value); f.querySelector('input')!.blur(); link.cmd({ c: 'addSeat', name: value || `Player ${view!.seats.length + 1}`, pad: -1 }); }
@@ -279,7 +280,10 @@ document.addEventListener('click', e => {
   if (b.dataset.twice && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = b.dataset.twice; return; }
   if (b.dataset.c) { if (menuOpen) closeMenu(); link.cmd(JSON.parse(b.dataset.c)); return; }
   const m = b.dataset.m, twice = (text: string, then: () => void) => { if (b.dataset.sure) { closeMenu(); then(); } else { b.dataset.sure = '1'; b.textContent = text; } };
-  if (m === 'picked') closePick(); else if (m === 'close') closeMenu(); else if (m === 'sound') { sound.on = !sound.on; menu(); }
+  if (m === 'picked') closePick(); else if (m === 'close') closeMenu(); else if (m === 'mute' || m === 'vol') {
+    const p = b.dataset.p as Part; if (m === 'mute') sound.on = !sound.on; else sound.next(p); if (p === 'effects') play('card');
+    menu(); $('menu').querySelector<HTMLElement>(p ? `[data-p=${p}]` : '[data-m=mute]')?.focus();
+  }
   else if (m === 'look' || m === 'motion' || m === 'pace' || m === 'trades') {
     if (m === 'look') { flat = !flat; store.set('look', flat ? '2d' : ''); void redraw(); }
     else if (m === 'motion') { setMotion(MOTIONS[(MOTIONS.indexOf(motion) + 1) % 3]); store.set('motion', motion); $('tip').hidden = true; board?.rest(); }
