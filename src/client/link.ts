@@ -76,11 +76,14 @@ export class Link {
   cmd(c: Command) { const id = `${Date.now().toString(36)}-${this.n++}-${Math.random().toString(36).slice(2, 8)}`; this.pending.set(id, c); this.write({ m: 'cmd', id, c }); }
   stop() { this.stopped = true; this.sure(); clearTimeout(this.timer); this.pending.clear(); const w = this.ws; this.ws = null; this.ready = false; w?.close(); }
 }
+declare const VERSION: string;
+/** A design's file of exactly this version, never one a browser kept from before. */
+export const designFile = (id: string, file: string) => `/designs/${id}/${file}?v=${VERSION}`;
 /** Loads the words, and the styles, of a design. */
 export async function loadWords(id: string) {
-  const href = `/designs/${id}/style.css`; let link = document.getElementById('design') as HTMLLinkElement | null;
+  const href = designFile(id, 'style.css'); let link = document.getElementById('design') as HTMLLinkElement | null;
   if (!link) { link = document.createElement('link'); link.id = 'design'; link.rel = 'stylesheet'; document.head.append(link); }
   if (link.getAttribute('href') !== href) await new Promise<void>(ok => { link.onload = link.onerror = () => ok(); link.href = href; });
-  const url = `/designs/${id}/words.js`;
+  const url = designFile(id, 'words.js');
   return (await import(url)).default as import('./contract.ts').Words;
 }

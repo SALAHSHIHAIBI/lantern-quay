@@ -18,7 +18,10 @@ const pages = { bundle: true, minify: true, target: ['chrome111', 'edge111', 'fi
 const entries = Object.fromEntries(folders.flatMap(d => ['words', 'scene'].map(f => [`designs/${basename(d)}/${f}`, join(d, `${f}.ts`)])));
 await build({ ...pages, format: 'esm', splitting: true, chunkNames: 'chunks/[name]-[hash]', entryPoints: { screen: 'src/client/screen.ts', phone: 'src/client/phone.ts', ...entries }, outdir: web });
 await build({ ...pages, entryPoints: { screen: 'src/client/screen.css', phone: 'src/client/phone.css', ...Object.fromEntries(folders.map(d => [`designs/${basename(d)}/style`, join(d, 'style.css')])) }, outdir: web });
-for (const f of ['screen.html', 'phone.html', 'icon.svg']) copyFileSync(join('src/client', f), join(web, f));
+// The network in front of the site may tell browsers to keep scripts and styles for hours, whatever the server says. Pages are never kept, so
+// they ask for this version's files by name, and a normal refresh always brings the newest game.
+for (const f of ['screen.html', 'phone.html']) writeFileSync(join(web, f), readFileSync(join('src/client', f), 'utf8').replace(/"(\/\w+\.(?:js|css))"/g, `"$1?v=${VERSION}"`));
+copyFileSync('src/client/icon.svg', join(web, 'icon.svg'));
 writeFileSync(join(web, 'designs.json'), JSON.stringify(designs));
 await build({ entryPoints: ['src/server/main.ts'], outfile: join(out, 'server.mjs'), bundle: true, platform: 'node', format: 'esm', target: 'node22', logLevel: 'warning', define, external: ['pg-native', '@electric-sql/pglite'],
   banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" } });

@@ -48,3 +48,10 @@ for (const way of ['stop', 'side']) test(`an agreed trade is shown to everyone: 
   const d = (await game(p)).game.deeds; assert.deepEqual([d[24].owner, d[6].owner], [0, 1]); await c.close();
 });
 test('nothing went wrong on any page', () => assert.deepEqual(errors, []));
+
+// The live site's network has told browsers to keep scripts for hours. Every file that can change must be asked for by its version.
+test('a refresh after a new version never shows files kept from the old one', async () => {
+  const p = await (await b.newContext()).newPage(), asked: string[] = []; p.on('request', r => { const u = new URL(r.url()); if (/\.(js|css)$/.test(u.pathname)) asked.push(u.pathname + u.search); });
+  await p.goto(t.url); await p.waitForSelector('[data-m=host]'); const m = await (await b.newContext({ viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage(); m.on('request', r => { const u = new URL(r.url()); if (/\.(js|css)$/.test(u.pathname)) asked.push(u.pathname + u.search); }); await m.goto(`${t.url}/join/ABCD`); await m.waitForSelector('#join:not([hidden])');
+  assert.ok(asked.some(x => x.startsWith('/designs/classic/scene.js')) && asked.some(x => x.startsWith('/phone.js'))); assert.deepEqual(asked.filter(x => !x.startsWith('/chunks/') && !x.endsWith(`?v=${version}`)), []); await p.context().close(); await m.context().close();
+});

@@ -5,7 +5,7 @@ import type { RecentGame, ToClient } from '../table/protocol.ts';
 import { PACES, type Command, type Pace, type View } from '../table/table.ts';
 import type { RemarkKey, SceneModule, Words } from './contract.ts';
 import { listen, moveFocus } from './input.ts';
-import { Link, loadWords, myGames, redeem, store } from './link.ts';
+import { Link, designFile, loadWords, myGames, redeem, store } from './link.ts';
 import { Panel, deedCard } from './panel.ts';
 import { Stick } from './throw.ts';
 import { badge, chip, describe, esc, nameOf, say } from './say.ts';
@@ -15,6 +15,7 @@ import { Board3D } from './three/board.ts';
 import { MOTIONS, type Motion, type Stage } from './three/stage.ts';
 import { Table3D } from './three/table3d.ts';
 
+declare const VERSION: string;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 let view: View | null = null, words: Words, board: Stage | null = null, invite = '', busy = false, menuOpen = false, pieces = '', recent: RecentGame[] = [], cash: number[] = [], looking: number | null = null, designs = ['classic'], noteTimer = 0;
 /** Opened the table here, joined it from here, or only watching. */
@@ -49,7 +50,7 @@ async function design(id: string) {
   const old = $('board'), el = old.cloneNode() as HTMLCanvasElement; old.replaceWith(el);
   // The dice on the board can be picked up and thrown as well. Then it is not a turn of the table, or a press on a space.
   let grabbed = false; el.addEventListener('pointerdown', e => { grabbed = !e.button && !busy && !menuOpen && local.rolls && !!board?.onDice(e.clientX, e.clientY); if (grabbed) { e.stopImmediatePropagation(); local.hand.start(e); } });
-  const url = `/designs/${id}/scene.js`; let b: Stage;
+  const url = designFile(id, 'scene.js'); let b: Stage;
   try {
     const scene = await import(url) as SceneModule; hasSolid = !!scene.solid; const solid = !flat && !!scene.solid; document.body.classList.toggle('solid', solid);
     if (solid) { const t = new Table3D(el, $('tags'), await scene.solid!(words), play); t.onpick = look; t.onturn = on => { $('whole').hidden = !on; }; $('whole').onclick = () => t.reset(); b = t; }
@@ -194,7 +195,7 @@ function menu() {
     el.innerHTML = `<div>${sheet === 'share' ? `${shareCard(pass)}<button data-m="private">Show a private link to keep</button>` : sheet === 'invite' ? linkCard('Invite friends', invite, `Friends scan this, or open the link. You let them in. The code is <b>${esc(v.code)}</b>.`, 'data-m="copy"') : linkCard('Your private link', own(), 'It always brings you back to your place, on any device. Keep it to yourself: whoever has it can play as you.', 'data-m="copyown"')}<button data-m="close" class="main">Done</button></div>`; return;
   }
   const seats = g && !over ? v.seats.flatMap((s, i) => (s.kind === 'bot' || g.players[i].out || !(v.host || i === v.you) ? [] : [`<button ${c({ c: 'auto', seat: i, on: !s.auto })}>${s.auto ? `Give control back to ${esc(nameOf(words, s))}` : `Let the computer play for ${esc(nameOf(words, s))}`}</button><button class="warn" data-twice="${esc(say(words, 'h-quit', { p: nameOf(words, s) }))}" ${c({ c: 'surrender', seat: i })}>Surrender for ${esc(nameOf(words, s))}</button>`])).join('') : '', plays = mode !== 'watch';
-  el.innerHTML = `<div>${last}${over && v.host ? `<button class="main" ${c({ c: 'restart' })}>Play again</button><button ${c({ c: 'lobby' })}>Change players</button>` : ''}<button data-m="close" class="${over && v.host ? '' : 'main'}">${over ? 'Look at the board' : g ? 'Keep playing' : 'Close'}</button><button data-m="invite">Invite friends</button>${plays ? '<button data-m="share">Use another device too</button>' : ''}<div class="two"><button data-m="sound">Sound ${sound.on ? 'on' : 'off'}</button><button data-m="full">Full screen</button>${hasSolid ? `<button data-m="look">View: ${flat ? '2D' : '3D'}</button>` : ''}<button data-m="motion">Animations: ${motion}</button>${v.host ? `<button data-m="pace">Pace: ${v.room.pace ?? 'relaxed'}</button><button data-m="trades">Trades: ${v.room.trades === 'side' ? 'at the side' : 'pause to show'}</button>` : ''}</div>${seats}${g && !over && mode === 'host' && !v.room.paused ? `<button ${c({ c: 'pause' })}>Pause the game</button>` : ''}${g && !over && v.host ? '<button data-m="restart">Restart with the same players</button><button class="warn" data-m="end">Stop this game</button><small>A stopped game can be picked up again for a day.</small>' : ''}<button data-m="leave">Go to the start page</button><p>Table <b>${esc(v.code)}</b></p></div>`;
+  el.innerHTML = `<div>${last}${over && v.host ? `<button class="main" ${c({ c: 'restart' })}>Play again</button><button ${c({ c: 'lobby' })}>Change players</button>` : ''}<button data-m="close" class="${over && v.host ? '' : 'main'}">${over ? 'Look at the board' : g ? 'Keep playing' : 'Close'}</button><button data-m="invite">Invite friends</button>${plays ? '<button data-m="share">Use another device too</button>' : ''}<div class="two"><button data-m="sound">Sound ${sound.on ? 'on' : 'off'}</button><button data-m="full">Full screen</button>${hasSolid ? `<button data-m="look">View: ${flat ? '2D' : '3D'}</button>` : ''}<button data-m="motion">Animations: ${motion}</button>${v.host ? `<button data-m="pace">Pace: ${v.room.pace ?? 'relaxed'}</button><button data-m="trades">Trades: ${v.room.trades === 'side' ? 'at the side' : 'pause to show'}</button>` : ''}</div>${seats}${g && !over && mode === 'host' && !v.room.paused ? `<button ${c({ c: 'pause' })}>Pause the game</button>` : ''}${g && !over && v.host ? '<button data-m="restart">Restart with the same players</button><button class="warn" data-m="end">Stop this game</button><small>A stopped game can be picked up again for a day.</small>' : ''}<button data-m="leave">Go to the start page</button><p>Table <b>${esc(v.code)}</b>, version ${VERSION}</p></div>`;
 }
 // ---- Before there is a table ----
 const hello = () => `<div class="hello"><h1>${esc(words.title)}</h1><p>${esc(words.tagline)}</p></div>`;
