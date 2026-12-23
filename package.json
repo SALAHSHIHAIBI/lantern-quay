@@ -10,16 +10,23 @@
     "build": "node scripts/build.mjs",
     "start": "node dist/server.mjs",
     "dev": "npm run build && npm start",
-    "test": "node --test test/*.test.ts",
+    "test": "node --test --test-force-exit --test-timeout=120000 test/*.test.ts",
     "typecheck": "tsc --noEmit",
     "simulate": "node scripts/simulate.ts"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "pg": "^8.23.1",
     "qrcode-generator": "^2.0.4",
+    "three": "^0.188.0",
     "ws": "^8.23.4"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/three": "^0.188.0",
     "@types/ws": "^8.18.2",
     "esbuild": "^0.28.2",
     "typescript": "^7.1.2"
