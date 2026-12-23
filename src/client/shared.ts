@@ -41,11 +41,11 @@ export const linkCard = (title: string, url: string, text: string, copy: string)
 /** Games to go back to, for the start page. */
 export const gameList = (w: Words, games: MyGame[]) => games.length ? `<h3>Your games</h3>${games.map(g => `<button class="old" data-go="${g.host ? 'host' : 'seat'}" data-code="${g.code}">${g.seats.map(s => badge(w, s.token)).join('')}<span>${esc(g.seats.map(s => s.name || w.tokens[s.token].name).join(', ') || `Table ${g.code}`)}<small>${[g.host ? 'Your table' : 'You played here', g.status === 'lobby' ? 'Not started' : g.status === 'finished' ? 'Finished' : g.here ? `${g.here} here now` : `Paused in round ${g.round}`, g.code].join(' · ')}</small></span></button>`).join('')}` : '';
 export const gone = () => { document.body.innerHTML = '<p style="font:20px system-ui;padding:2em;color:#fff">The game could not load. Check your connection and refresh the page.</p>'; };
-/** Everyone at the table, each with a row of pieces to choose from. `you` is -1 on a big screen. */
-export function seatList(w: Words, v: View, you: number): string {
+/** Everyone at the table. A press on somebody's piece chooses another: for a person on this screen with the picker, for a computer player simply the next. `you` is -1 on a big screen, and `inline` means the picker is on the page already. */
+export function seatList(w: Words, v: View, you: number, inline = false): string {
   return `<ul class="seats">${v.seats.map((s, i) => {
     const mine = you < 0 || i === you || s.kind === 'bot', kind = s.kind === 'bot' ? `Computer, ${s.skill}` : i === you ? 'You' : !s.online ? 'Away' : s.board ? 'On their own screen' : s.kind === 'phone' ? 'On a phone' : s.pad >= 0 ? `Controller ${s.pad + 1}` : you < 0 ? 'On this screen' : 'On the host\'s screen';
-    const next = Array.from({ length: 7 }, (_, k) => (s.token + k + 1) % 8).find(t => !v.seats.some(o => o.token === t));
-    return `<li><button class="token" ${mine && next !== undefined ? '' : 'disabled'} aria-label="Change piece, now ${esc(w.tokens[s.token].name)}" data-c='{"c":"token","seat":${i},"token":${next ?? s.token}}'>${badge(w, s.token)}</button><b>${esc(nameOf(w, s))}<small>${kind}</small></b>${mine && i !== you ? `<button class="x" aria-label="Remove ${esc(nameOf(w, s))}" data-c='{"c":"remove","seat":${i}}'>×</button>` : ''}</li>`;
+    const next = Array.from({ length: 7 }, (_, k) => (s.token + k + 1) % 8).find(t => !v.seats.some(o => o.token === t)), picks = mine && s.kind !== 'bot';
+    return `<li><button class="token" ${picks ? (inline ? 'disabled' : '') : mine && next !== undefined ? '' : 'disabled'} aria-label="Change piece, now ${esc(w.tokens[s.token].name)}" ${picks ? `data-pick="${i}"` : `data-c='{"c":"token","seat":${i},"token":${next ?? s.token}}'`}>${badge(w, s.token)}</button><b>${esc(nameOf(w, s))}<small>${kind}</small></b>${picks && !inline ? `<button class="choose" data-k="pick${i}" data-pick="${i}" aria-label="Choose a piece for ${esc(nameOf(w, s))}">Choose</button>` : ''}${mine && i !== you ? `<button class="x" aria-label="Remove ${esc(nameOf(w, s))}" data-c='{"c":"remove","seat":${i}}'>×</button>` : ''}</li>`;
   }).join('')}</ul>`;
 }

@@ -20,6 +20,8 @@ export interface Room {
   paused: '' | 'host' | 'left'; asked: number[];
   /** How fast every screen shows things, and whether the game waits while an agreed trade is shown. Missing in games saved before these existed. */
   pace?: Pace; trades?: Trades;
+  /** Pieces somebody has settled on. The others were only handed out, so anyone may still take one. */
+  settled?: number[];
 }
 export const PACES = ['relaxed', 'brisk', 'fast'] as const;
 export type Pace = (typeof PACES)[number];
@@ -253,14 +255,15 @@ export class Table {
         case 'remove': {
           inLobby(); if (!s) throw new TableError('no-seat');
           if (!screen && s.kind !== 'bot' && seat !== me) throw new TableError('other-seat');
-          return { to: { game: { ...g, seats: g.seats.filter((_, i) => i !== seat) } } };
+          return { to: { game: { ...g, seats: g.seats.filter((_, i) => i !== seat), room: { ...g.room, settled: (g.room.settled ?? []).filter(t => t !== s.token) } } } };
         }
         case 'rename': inLobby(); mine(); return { to: { game: this.withSeat(seat, { name: cleanName(cmd.name) }) } };
         case 'token':
           inLobby(); if (!s) throw new TableError('no-seat');
           if (!screen && s.kind !== 'bot' && seat !== me) throw new TableError('other-seat');
-          if (!Number.isInteger(cmd.token) || cmd.token < 0 || cmd.token >= MAX_PLAYERS || g.seats.some((o, i) => i !== seat && o.token === cmd.token)) throw new TableError('token-taken');
-          return { to: { game: this.withSeat(seat, { token: cmd.token }) } };
+          if (!Number.isInteger(cmd.token) || cmd.token < 0 || cmd.token >= MAX_PLAYERS || g.seats.some((o, i) => i !== seat && o.token === cmd.token && g.room.settled?.includes(cmd.token))) throw new TableError('token-taken');
+          // First come, first served. Whoever was only handed this piece gets the one that comes free.
+          return { to: { game: { ...g, seats: g.seats.map((o, i) => (i === seat ? { ...o, token: cmd.token } : o.token === cmd.token ? { ...o, token: s.token } : o)), room: { ...g.room, settled: [...(g.room.settled ?? []).filter(t => t !== s.token && t !== cmd.token), cmd.token] } } } };
         case 'design':
           hostOnly(); if (!this.hooks.designs.includes(cmd.id)) throw new TableError('unknown');
           return { to: { game: { ...g, design: cmd.id } } };

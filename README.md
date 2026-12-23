@@ -33,6 +33,10 @@ The board is a solid table: dice are thrown over felt, pieces walk, and banknote
 
 **Skip**, or a press on a key or controller, goes straight to the next turn on that screen.
 
+## Choosing who to be
+
+Everyone is handed a free piece as they join, so a game can start at once. Before it does, a player can swipe through the eight pieces, turn one round, tap it to see what it does, and lock it in, or press **Surprise me**. The first to lock in a piece has it. The big screen shows everyone who has joined in a line-up. Pieces have no powers: the characters are only for laughs.
+
 ## How it fits together
 | Folder | Job | May use |
 |---|---|---|
@@ -46,7 +50,7 @@ The board is a solid table: dice are thrown over felt, pieces walk, and banknote
 `test/split.test.ts` fails when a folder uses something it may not. A client sends an action, the engine's `check()` accepts or refuses it, `apply()` returns the next state and what happened, the server saves both, and only then do the screens show it.
 
 ## Add a design
-Make `src/designs/<name>/` with `words.ts`, `scene.ts` and `style.css`. The types and the build list anything missing. Export `solid` from `scene.ts` as well to give it a solid table, as Classic does; without it, the design has the plain view only. [docs/SOUND.md](docs/SOUND.md) lists the moments that can have a sound. `test/designs/pond` is a small round example that is never released.
+Make `src/designs/<name>/` with `words.ts`, `scene.ts` and `style.css`. The types and the build list anything missing. Export `solid` from `scene.ts` as well to give it a solid table, as Classic does; without it, the design has the plain view only. Who its pieces are (`alias`, `past` and `cry` in the words) and how they look up close (`cast` in `scene.ts`) belong to the design too; without `cast` there is no line-up and the picker shows flat pictures. [docs/SOUND.md](docs/SOUND.md) lists the moments that can have a sound. `test/designs/pond` is a small round example that is never released.
 
 ## Good to know
 - The engine picks the dice. The 3D dice are thrown in a physics world, and each is turned so that it lands on that number.

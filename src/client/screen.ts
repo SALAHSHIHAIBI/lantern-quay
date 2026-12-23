@@ -8,9 +8,11 @@ import { listen, moveFocus } from './input.ts';
 import { Link, designFile, loadWords, myGames, redeem, store } from './link.ts';
 import { Panel, deedCard } from './panel.ts';
 import { Stick } from './throw.ts';
+import { Picker } from './pick.ts';
+import type { Lineup } from './three/cast.ts';
 import { badge, chip, describe, esc, nameOf, say } from './say.ts';
 import { answer, gameList, gone, isPhone, knockList, linkCard, privateLink, qr, roomCard, seatList, shareCard, upToDate } from './shared.ts';
-import { play, sound, useSounds, wake } from './sound.ts';
+import { play, sound, tune, useSounds, wake } from './sound.ts';
 import { Board3D } from './three/board.ts';
 import { MOTIONS, type Motion, type Stage } from './three/stage.ts';
 import { Table3D } from './three/table3d.ts';
@@ -161,7 +163,7 @@ function shake(n: number) { if (!busy && !queue.length) board?.hold(n); }
 function render(v: View) {
   const s = v.game; $('menubtn').hidden = false; $('away').hidden = true; const stopped = !!s && !!v.room.paused, room = $('room'), newly = room.hidden; room.hidden = !stopped; if (stopped) { room.innerHTML = `<div>${roomCard(words, v)}<button data-m="copy">Copy the link for friends</button></div>`; if (newly && !menuOpen) focusFirst(room); } $('players').hidden = $('side').hidden = !s;
   if (!s) { cash = []; pieces = ''; board?.players([]); board?.sync(null, -1); board?.highlight(null); fit(); $('feed').innerHTML = ''; lobby(v); if (menuOpen) menu(); return; }
-  $('lobby').hidden = true; cash = s.players.map(p => p.cash); crew(v); drawPlayers(v); const now = actor(s), seat = v.seats[now], who = names(v), ph = s.phase, me = mine(v), my = me >= 0 && !stopped;
+  $('lobby').hidden = true; if (lined) endLineup(); if (picking >= 0) closePick(); cash = s.players.map(p => p.cash); crew(v); drawPlayers(v); const now = actor(s), seat = v.seats[now], who = names(v), ph = s.phase, me = mine(v), my = me >= 0 && !stopped;
   $('local').hidden = !my; if (my) { local.update(v, me, v.seats[me].auto ? `<div class="acts"><button class="main" ${c({ c: 'auto', seat: me, on: false })}>The computer is playing for you. Take over</button></div>` : ''); if (!menuOpen && !$('local').contains(document.activeElement)) focusFirst($('local')); }
   const people = now >= 0 && seat.kind !== 'bot' && !seat.auto; if (!queue.length) hurry = false; if (people && skipping) skip(false);
   if (board) { board.sync(s, now); if (!queue.length) { if (now < 0) board.rest(); else if (people) void board.focus(now); } } advise(); looking = null; info(v); if (!stopped) away(v, now);
@@ -175,14 +177,34 @@ const c = (x: Command) => `data-c="${esc(JSON.stringify(x))}"`;
 
 function lobby(v: View) {
   const el = $('lobby'), typing = document.activeElement?.id === 'name' ? (document.activeElement as HTMLInputElement).value : null, had = (document.activeElement as HTMLElement)?.dataset?.k, full = v.seats.length >= 8; el.hidden = false;
-  el.innerHTML = `<div class="hello"><h1>${esc(words.title)}</h1><p>${esc(words.tagline)}</p><div class="invite">${qr(invite)}<div><small>Scan to play on your phone, or go to</small><b>${esc(location.host)}</b><small>and enter</small><strong>${esc(v.code)}</strong></div></div><p>Playing from different places? Send your friends this link. On a computer they see the board too.</p><button data-m="copy">Copy the link</button></div>
+  void lineup(v); if (picking >= 0) { if (v.seats[picking] && !v.game) picker.update(words, v, picking); else closePick(); if (locking >= 0 && v.seats[picking]?.token === locking) { locking = -1; const p = picking; setTimeout(() => { if (picking === p) closePick(); }, 1100); } }
+  $('rest').innerHTML = `<div class="hello"><h1>${esc(words.title)}</h1><p>${esc(words.tagline)}</p><div class="invite">${qr(invite)}<div><small>Scan to play on your phone, or go to</small><b>${esc(location.host)}</b><small>and enter</small><strong>${esc(v.code)}</strong></div></div><p>Playing from different places? Send your friends this link. On a computer they see the board too.</p><button data-m="copy">Copy the link</button></div>
     <div class="setup"><h2>Players</h2>${v.seats.length ? seatList(words, v, v.you) : '<p>Nobody is here yet. Two to eight can play.</p>'}
     ${mode === 'host' && !full ? `<form class="line" data-f="me"><input id="name" maxlength="14" placeholder="Your name" aria-label="Your name" value="${esc(v.seats.some(s => s.kind === 'screen') ? '' : name)}"><button data-k="me">Play on this screen</button></form>` : ''}${v.host ? `<div class="adds">${(['easy', 'steady', 'sharp'] as const).map(k => `<button data-k="${k}" ${full ? 'disabled' : ''} ${c({ c: 'addBot', skill: k })}>Add computer<small>${k[0].toUpperCase() + k.slice(1)}</small></button>`).join('')}</div>` : ''}
     ${v.host && designs.length > 1 ? `<h3>Design</h3><div class="adds">${designs.map(d => `<button data-k="d-${d}" class="${d === v.design ? 'on' : ''}" ${c({ c: 'design', id: d })}>${esc(d[0].toUpperCase() + d.slice(1))}</button>`).join('')}</div>` : ''}
     ${v.host ? `<button data-k="go" class="main big" ${v.seats.length < 2 ? 'disabled' : ''} ${c({ c: 'start' })}>${v.seats.length < 2 ? 'Waiting for another player' : 'Start the game'}</button>` : '<p>The host starts the game.</p>'}
     ${mode === 'host' && recent.length ? `<h3>Pick up an earlier game</h3>${recent.slice(0, 3).map(g => `<button data-k="${g.id}" class="old" ${c({ c: 'reopen', id: g.id })}>${g.seats.map(s => badge(words, s.token)).join('')}<span>${esc(g.seats.map(s => s.name || words.tokens[s.token].name).join(', '))}<small>${g.status === 'finished' ? 'Finished' : 'Stopped'} in round ${g.round}</small></span></button>`).join('')}` : ''}</div>`;
-  if (typing !== null && $('name')) { ($('name') as HTMLInputElement).value = typing; $('name').focus(); } else if (!menuOpen) ([...el.querySelectorAll<HTMLElement>('[data-k]:not(:disabled)')].find(b => b.dataset.k === had) ?? el.querySelector<HTMLElement>('.main:not(:disabled)') ?? el.querySelector<HTMLElement>('.adds button'))?.focus({ preventScroll: true });
+  if (typing !== null && $('name')) { ($('name') as HTMLInputElement).value = typing; $('name').focus(); } else if (!menuOpen && picking < 0) ([...el.querySelectorAll<HTMLElement>('[data-k]:not(:disabled)')].find(b => b.dataset.k === had) ?? el.querySelector<HTMLElement>('.main:not(:disabled)') ?? el.querySelector<HTMLElement>('.adds button'))?.focus({ preventScroll: true });
 }
+// ---- Who is who ----
+let line: Lineup | null = null, lined = '', picking = -1, locking = -1, latest: View;
+const picker = new Picker($('pick').querySelector<HTMLElement>('.picker')!, t => { locking = t; link.cmd({ c: 'token', seat: picking, token: t }); });
+function openPick(seat: number) { picking = seat; $('pick').hidden = false; picker.motion = motion; picker.update(words, view!, seat); focusFirst($('pick')); }
+function closePick() { picking = locking = -1; picker.stop(); $('pick').hidden = true; focusFirst(area()); }
+/** Everyone who has joined, against the wall. A design without characters has no line-up. */
+async function lineup(v: View) {
+  latest = v;
+  if (lined !== v.design) {
+    endLineup(); lined = v.design; const url = designFile(v.design, 'scene.js');
+    try {
+      const m = await import(url) as SceneModule; if (!m.cast || lined !== v.design) return; const [look, { Lineup }] = await Promise.all([m.cast(words), import('./three/cast.ts')]); if (lined !== v.design || line || latest.game) return;
+      $('lobby').classList.add('lined'); line = new Lineup($('line').querySelector('canvas')!, look);
+      line.on = (what, t) => { if (what === 'land') play('hit'); else if (what === 'picture') play('snap'); else { const cry = words.tokens[t].cry; if (cry) tune(cry); } };
+    } catch (e) { console.error('No line-up', e); return; }
+  }
+  const now = latest; if (!line || now.game) return; line.motion = motion; line.update(now.seats.map(s => ({ token: s.token, name: nameOf(words, s), alias: words.tokens[s.token].alias ?? '', color: words.tokens[s.token].color, sure: !!now.room.settled?.includes(s.token) })));
+}
+function endLineup() { line?.stop(); line = null; lined = ''; $('lobby').classList.remove('lined'); const old = $('line').querySelector('canvas')!; old.replaceWith(old.cloneNode()); }
 /** Once, where the computer asks for less motion: say what that changes and how to change it back. */
 function advise() { if (less && motion === 'reduced' && !store.get('motion')) $('tip').hidden = false; }
 const own = () => privateLink(view!.code, mode === 'host', mode === 'host' ? saved().key ?? '' : token);
@@ -202,13 +224,13 @@ const hello = () => `<div class="hello"><h1>${esc(words.title)}</h1><p>${esc(wor
 /** Start a game, join one, or go back to one. */
 async function start(error = '') {
   await design('classic'); view = null; fit(); const el = $('lobby'), games = await myGames().catch(() => []); el.hidden = false; $('menubtn').hidden = true;
-  el.innerHTML = `${hello()}<div class="setup"><h2>Play</h2><button class="main big" data-m="host">Start a new game</button>${gameList(words, games.slice(0, 4))}<hr><h3>Join a game</h3><form class="line" data-f="code"><input id="code" class="code" maxlength="7" autocomplete="off" spellcheck="false" placeholder="Code" aria-label="Code"><button>Join</button></form><p>Enter the four letters from your friend. To carry on a game from another device, enter its six numbers.</p></div>`;
+  if (lined) endLineup(); $('rest').innerHTML = `${hello()}<div class="setup"><h2>Play</h2><button class="main big" data-m="host">Start a new game</button>${gameList(words, games.slice(0, 4))}<hr><h3>Join a game</h3><form class="line" data-f="code"><input id="code" class="code" maxlength="7" autocomplete="off" spellcheck="false" placeholder="Code" aria-label="Code"><button>Join</button></form><p>Enter the four letters from your friend. To carry on a game from another device, enter its six numbers.</p></div>`;
   if (error) note(error); focusFirst(el);
 }
 /** Someone followed a link on a computer. Ask who they are. */
 async function ask(error = '') {
   await design('classic'); view = null; fit(); const el = $('lobby'); el.hidden = false; $('menubtn').hidden = true; $('players').hidden = $('side').hidden = true;
-  el.innerHTML = `${hello()}<div class="setup"><h2>Join table ${esc(table)}</h2><form class="line" data-f="join"><input id="name" maxlength="14" autocomplete="nickname" placeholder="Your name" aria-label="Your name" value="${esc(name)}"><button class="main">Take a seat</button></form><p>The host lets you in. Then you see the board here, and play only for yourself.</p><hr><button data-m="watch">Only watch</button><button data-m="home">Go to the start page</button></div>`;
+  if (lined) endLineup(); $('rest').innerHTML = `${hello()}<div class="setup"><h2>Join table ${esc(table)}</h2><form class="line" data-f="join"><input id="name" maxlength="14" autocomplete="nickname" placeholder="Your name" aria-label="Your name" value="${esc(name)}"><button class="main">Take a seat</button></form><p>The host lets you in. Then you see the board here, and play only for yourself.</p><hr><button data-m="watch">Only watch</button><button data-m="home">Go to the start page</button></div>`;
   $('name').focus(); if (error) note(error);
 }
 function open(m: typeof mode) { mode = m; link.open(); }
@@ -221,7 +243,8 @@ document.addEventListener('submit', e => {
 /** Opens a page, also when it is the one we are on. */
 function go(to: string) { if (to === location.pathname + location.search) location.reload(); else location.href = to; }
 document.addEventListener('click', e => {
-  wake(); const b = (e.target as Element).closest<HTMLElement>('[data-c],[data-m],[data-admit],[data-refuse],[data-go],#menubtn,#skip'); if (!b) return;
+  wake(); const b = (e.target as Element).closest<HTMLElement>('[data-c],[data-m],[data-admit],[data-refuse],[data-go],[data-pick],#menubtn,#skip'); if (!b) return;
+  if (b.dataset.pick) { openPick(Number(b.dataset.pick)); return; }
   if (b.id === 'skip') { skip(true); return; }
   if (b.dataset.admit || b.dataset.refuse) { link.send(answer(b)); return; }
   if (b.dataset.go) { const code = b.dataset.code!; if (b.dataset.go === 'seat') go(`/play/${code}`); else { store.set('table', JSON.stringify({ code, key: store.get(`host-${code}`) })); open('host'); } return; }
@@ -229,7 +252,7 @@ document.addEventListener('click', e => {
   if (b.dataset.twice && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = b.dataset.twice; return; }
   if (b.dataset.c) { if (menuOpen) closeMenu(); link.cmd(JSON.parse(b.dataset.c)); return; }
   const m = b.dataset.m, twice = (text: string, then: () => void) => { if (b.dataset.sure) { closeMenu(); then(); } else { b.dataset.sure = '1'; b.textContent = text; } };
-  if (m === 'close') closeMenu(); else if (m === 'sound') { sound.on = !sound.on; menu(); }
+  if (m === 'picked') closePick(); else if (m === 'close') closeMenu(); else if (m === 'sound') { sound.on = !sound.on; menu(); }
   else if (m === 'look' || m === 'motion' || m === 'pace' || m === 'trades') {
     if (m === 'look') { flat = !flat; store.set('look', flat ? '2d' : ''); void redraw(); }
     else if (m === 'motion') { setMotion(MOTIONS[(MOTIONS.indexOf(motion) + 1) % 3]); store.set('motion', motion); $('tip').hidden = true; board?.rest(); }
@@ -249,19 +272,19 @@ document.addEventListener('click', e => {
 });
 
 // ---- Controllers, remotes and keys ----
-const area = () => (menuOpen ? $('menu') : !$('knocks').hidden && !(view?.game && !view.room.paused) ? $('knocks') : !$('room').hidden ? $('room') : view?.game ? $($('away').hidden ? 'local' : 'away') : $('lobby'));
+const area = () => (menuOpen ? $('menu') : picking >= 0 ? $('pick') : !$('knocks').hidden && !(view?.game && !view.room.paused) ? $('knocks') : !$('room').hidden ? $('room') : view?.game ? $($('away').hidden ? 'local' : 'away') : $('lobby'));
 /** In a game, a controller that belongs to one player may only act on that player's turn. */
 function allowed(pad: number) { if (menuOpen || !view?.game || pad < 0 || mode !== 'host') return true; const owner = view.seats[mine(view)]?.pad ?? -1; return owner === pad || (owner < 0 && !view.seats.some(s => s.pad === pad)); }
 const sticks = new Map<number, Stick>();
 listen({
   dir: (d, pad) => { if (allowed(pad)) moveFocus(area(), d); },
   press: pad => {
-    wake(); if (mode === 'host' && view && !view.game && !menuOpen && pad >= 0 && !view.seats.some(s => s.pad === pad)) { link.cmd({ c: 'addSeat', name: `Player ${view.seats.length + 1}`, pad }); return; }
+    wake(); if (mode === 'host' && view && !view.game && !menuOpen && picking < 0 && pad >= 0 && !view.seats.some(s => s.pad === pad)) { link.cmd({ c: 'addSeat', name: `Player ${view.seats.length + 1}`, pad }); return; }
     // While something is being shown, pressing skips it. Not straight away, so that a double press on a button does not.
     if (busy && view?.game && !menuOpen && $('room').hidden && $('knocks').hidden) { if (Date.now() - since > 700 && !skipping) skip(true); return; }
     if (!allowed(pad)) return; const a = document.activeElement as HTMLElement; if (area().contains(a)) a.click(); else focusFirst(area());
   },
-  back: pad => { if (menuOpen) closeMenu(); else if (view && (!allowed(pad) || $('local').hidden || !local.back())) openMenu(); },
+  back: pad => { if (menuOpen) closeMenu(); else if (picking >= 0) closePick(); else if (view && (!allowed(pad) || $('local').hidden || !local.back())) openMenu(); },
   menu: () => (menuOpen ? closeMenu() : view && openMenu()),
   stick: (x, y, pad) => { let s = sticks.get(pad); if (!s) sticks.set(pad, s = new Stick()); s.read(x, y, performance.now(), local.hand, () => !busy && !menuOpen && local.rolls && !local.hand.holding && allowed(pad)); },
 });

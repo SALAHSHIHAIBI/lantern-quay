@@ -20,12 +20,15 @@ Sound belongs to a design. Today a design lists short notes in `words.ts`, and `
 | `build` | A house or hotel is bought | `screen.ts` |
 | `bid` | A bid, and someone asking to join | `screen.ts` |
 | `win` | The game is over | `screen.ts` |
+| `snap` | The camera at the line-up takes a picture | `screen.ts`, `line.on` |
+| `cry` of a piece (its own notes in `tokens`) | The piece is tapped while choosing, or its player locks it in | `pick.ts`, and `line.on` in `screen.ts` |
 
-`shake`, `hit`, `note` and `lift` are optional. A design without them gets a soft knock.
+`shake`, `hit`, `note`, `lift` and `snap` are optional. A design without them gets a soft knock.
 
 ## Voices and commentary
 
 - `showEvent` in `screen.ts` is the one place that goes through what happened, in order, one thing at a time. `describe()` in `say.ts` gives the sentence on the screen for each event. A commentator would start there.
+- `line.on` in `screen.ts` hears the line-up before a game: `land` when a new player drops in, `picture` when the camera takes one, and `sure` when somebody has settled on a piece. It gives the piece, and `alias` and `past` in the design's `tokens` say who that is. A commentator would introduce players here.
 - `remark()` in `screen.ts` picks what a computer player says, from `remarks` in the design's words. Every screen picks the same line. `board.speak()` shows it.
 
 ## Rules to keep

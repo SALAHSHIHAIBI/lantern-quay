@@ -1,0 +1,32 @@
+// Choosing who to be: on a phone, on the big screen, and the line-up of everyone who has joined.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { after, before, test } from 'node:test';
+import { chromium, type Browser, type Page } from '@playwright/test';
+import { open } from './table.ts';
+
+const version = JSON.parse(readFileSync('package.json', 'utf8')).version, errors: string[] = [];
+let b: Browser, t: Awaited<ReturnType<typeof open>>;
+before(async () => { t = await open('dist-test/public', version, { think: 50 }); b = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? 'msedge', args: ['--enable-gpu', '--ignore-gpu-blocklist'] }); });
+after(async () => { await b?.close(); await t?.close(); });
+const hear = (p: Page) => { p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); return p; };
+const until = async (what: string, ok: () => Promise<unknown>, ms = 15000) => { const end = Date.now() + ms; while (!(await ok().catch(() => false))) { if (Date.now() > end) assert.fail(`${what} (waited ${ms} ms)`); await new Promise(r => setTimeout(r, 50)); } };
+const state = (p: Page) => p.evaluate('window.game.state()') as Promise<any>;
+
+test('friends choose their characters, race for a piece, and stand in the line-up', async () => {
+  const hc = await b.newContext({ viewport: { width: 1440, height: 900 } }), tv = hear(await hc.newPage()); await tv.goto(t.url); await tv.click('[data-m=host]'); await tv.waitForSelector('#lobby.lined'); const { code } = await state(tv);
+  const phone = async (name: string) => { const c = await b.newContext({ viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), p = hear(await c.newPage()); await p.goto(`${t.url}/join/${code}`); await p.fill('#name', name); await p.click('#join form button'); await tv.click('#knocks [data-admit]'); await p.waitForSelector('#pick.deep'); return p; };
+  const ann = await phone('Ann'), ben = await phone('Ben'); assert.equal(await ann.locator('#pick h2').innerText(), 'Reggie Handbrake'); await ann.waitForTimeout(700); await ann.screenshot({ path: 'test-results/cast-phone.png' });
+  // Ben takes the piece Ann was only handed, and Ann gets his.
+  await ben.click('#pick [data-p="0"]'); await ben.click('#pick [data-p=lock]'); await until('they swap', async () => (await state(tv)).seats.map((s: any) => s.token).join() === '1,0'); await until('Ann is the boat', async () => (await ann.locator('#pick h2').innerText()) === 'Captain Offshore');
+  await ann.click('#pick [data-p=prev]'); assert.match(await ann.locator('.stamp').innerText(), /taken/i); assert.ok(await ann.locator('[data-p=lock]').isDisabled()); await ann.waitForTimeout(600); await ann.screenshot({ path: 'test-results/cast-taken.png' });
+  // A swipe goes to the next one, a slow drag turns it, and a tap makes it do its trick.
+  const at = (await ann.locator('.stand').boundingBox())!, x = at.x + at.width / 2, y = at.y + at.height / 2, name = () => ann.locator('#pick h2').innerText(), pull = async (dx: number, steps: number, ms: number) => { await ann.mouse.move(x, y); await ann.mouse.down(); for (let k = 1; k <= steps; k++) { await ann.mouse.move(x + (dx * k) / steps, y); if (ms) await ann.waitForTimeout(ms); } await ann.mouse.up(); };
+  await pull(-120, 3, 0); assert.equal(await name(), 'Captain Offshore'); await pull(60, 12, 40); assert.equal(await name(), 'Captain Offshore'); await ann.mouse.click(x, y); await ann.waitForTimeout(450); await ann.screenshot({ path: 'test-results/cast-tap.png' });
+  await ann.click('#pick [data-p=luck]'); await until('Ann is somebody', async () => (await state(tv)).room.settled.length === 2); await until('and knows it', async () => /You are/.test(await ann.locator('[data-p=lock]').innerText()));
+  // Someone on the big screen, with the same picker.
+  await tv.fill('#name', 'Sal'); await tv.click('[data-k=me]'); await tv.click('[data-pick="2"].choose'); await tv.waitForSelector('#pick .picker.deep'); const free = await tv.locator('#pick .eight button:not(.taken)').last().getAttribute('data-p'); await tv.click(`#pick [data-p="${free}"]`); await tv.waitForTimeout(500); await tv.screenshot({ path: 'test-results/cast-picker.png' }); await tv.click('#pick [data-p=lock]'); await until('the picker closes', async () => tv.locator('#pick').isHidden()); assert.equal((await state(tv)).seats[2].token, Number(free));
+  for (let k = 0; k < 5; k++) { await tv.click('[data-k=easy]:not(:disabled), [data-k=steady]:not(:disabled)'); await until('one more', async () => (await state(tv)).seats.length === 4 + k); } await tv.waitForTimeout(250); await tv.screenshot({ path: 'test-results/cast-drop.png' }); await tv.waitForTimeout(1500); await tv.screenshot({ path: 'test-results/cast-lineup.png' });
+  await tv.click('[data-k=go]'); await tv.waitForSelector('#players:not([hidden])'); await until('the picture is put away', async () => (await tv.locator('#lobby.lined').count()) === 0); await ann.waitForSelector('#panel:not([hidden])'); assert.equal(await ann.locator('#pick canvas').count(), 0); await tv.context().close();
+});
+test('nothing went wrong on any page', () => assert.deepEqual(errors, []));

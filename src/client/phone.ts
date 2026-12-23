@@ -4,15 +4,18 @@ import type { Command, View } from '../table/table.ts';
 import type { Words } from './contract.ts';
 import { Link, keep, lastTable, loadWords, myGames, redeem, store } from './link.ts';
 import { Panel } from './panel.ts';
+import { Picker } from './pick.ts';
 import { esc } from './say.ts';
 import { answer, gameList, gone, isPhone, knockList, linkCard, privateLink, roomCard, seatList, shareCard, upToDate } from './shared.ts';
+import { useSounds } from './sound.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 let code = decodeURIComponent(location.pathname.split('/')[2] ?? '').toUpperCase().slice(0, 4) || lastTable(), name = store.get('name'), token = '', wasMine = false, held: View | null = null, shown: View | null = null, noteTimer = 0;
 let words: Words, panel: Panel;
 /** A computer that opens a phone link gets the board with its own controls beside it. */
 const computer = !isPhone() && matchMedia('(pointer: fine)').matches && innerWidth >= 900;
-const show = (id: string) => ['join', 'lobby', 'panel', 'room'].forEach(x => { $(x).hidden = x !== id; });
+const show = (id: string) => { ['join', 'lobby', 'panel', 'room'].forEach(x => { $(x).hidden = x !== id; }); if (id !== 'lobby') picker.stop(); };
+const picker = new Picker($('pick'), t => cmd({ c: 'token', seat: shown!.you, token: t }));
 function note(text: string, keep = false) { $('note').textContent = text; $('note').hidden = !text; clearTimeout(noteTimer); if (!keep) noteTimer = window.setTimeout(() => { $('note').hidden = true; }, 3500); }
 const cmd = (c: Command) => link.cmd(c);
 
@@ -46,10 +49,14 @@ async function draw() {
     if (mine && !wasMine && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(120); wasMine = mine; return;
   }
   show('lobby'); const full = v.seats.length >= 8;
-  $('lobby').innerHTML = `<h1>${esc(words.title)}</h1><p>Table <b>${esc(v.code)}</b></p>${seatList(words, v, v.you)}
+  // Not redrawn with the rest, or the piece would jump out of the player's hand.
+  picker.motion = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'reduced' : 'full'; picker.update(words, v, v.you); useSounds(words);
+  const typing = document.activeElement?.id === 'rename' ? ($('rename') as HTMLInputElement).value : null;
+  $('rest').innerHTML = `<h1>${esc(words.title)}</h1><p>Table <b>${esc(v.code)}</b></p>${seatList(words, v, v.you, true)}
     <label class="field">Your name<input id="rename" maxlength="14" value="${esc(v.seats[v.you].name)}"></label>
     ${v.host ? `<h3>Add a computer player</h3><div class="three">${(['easy', 'steady', 'sharp'] as const).map(k => `<button ${full ? 'disabled' : ''} data-c='{"c":"addBot","skill":"${k}"}'>${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>` : '<p>The host starts the game.</p>'}
     <div class="acts">${v.host ? `<button class="main big" ${v.seats.length < 2 ? 'disabled' : ''} data-c='{"c":"start"}'>${v.seats.length < 2 ? 'Waiting for another player' : 'Start the game'}</button>` : ''}<button data-c='{"c":"remove","seat":${v.you}}'>Leave the table</button></div>`;
+  if (typing !== null) { $<HTMLInputElement>('rename').value = typing; $('rename').focus(); }
   $<HTMLInputElement>('rename').onchange = e => cmd({ c: 'rename', seat: v.you, name: (e.target as HTMLInputElement).value });
 }
 document.addEventListener('click', e => {

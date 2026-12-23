@@ -43,7 +43,7 @@ test('two phones and a computer player play, secrets stay on the server, and the
   assert.equal(h.url, `http://test/join/${h.code}`);
   const ja = await join1(a, h.code.toLowerCase(), '<Ann>'), jb = await join1(b, h.code, 'Ann');
   assert.deepEqual(b.view.seats.map(x => [x.name, x.token]), [['Ann', 0], ['Ann 2', 1]]);
-  assert.equal(await a.cmd({ c: 'addBot', skill: 'sharp' }), 'ask-host'); assert.equal(await tv.cmd({ c: 'addBot', skill: 'sharp' }), 'ok'); assert.equal(await a.cmd({ c: 'token', seat: 0, token: 1 }), 'token-taken'); assert.equal(await a.cmd({ c: 'token', seat: 1, token: 5 }), 'other-seat'); assert.equal(await a.cmd({ c: 'token', seat: 0, token: 6 }), 'ok');
+  assert.equal(await a.cmd({ c: 'addBot', skill: 'sharp' }), 'ask-host'); assert.equal(await tv.cmd({ c: 'addBot', skill: 'sharp' }), 'ok'); assert.equal(await b.cmd({ c: 'token', seat: 1, token: 1 }), 'ok'); assert.equal(await a.cmd({ c: 'token', seat: 0, token: 1 }), 'token-taken'); assert.equal(await a.cmd({ c: 'token', seat: 1, token: 5 }), 'other-seat'); assert.equal(await a.cmd({ c: 'token', seat: 0, token: 6 }), 'ok');
   assert.equal(await b.cmd({ c: 'start' }), 'ask-host'); assert.equal(await tv.cmd({ c: 'start' }), 'ok'); await b.until(() => b.view.game);
   assert.ok(!JSON.stringify(b.log).includes('"key"')); assert.equal(b.view.game!.rng, 0); assert.deepEqual(b.view.game!.decks, [[], []]);
   const step = async () => {
@@ -177,4 +177,11 @@ test('a throw: everyone sees the dice being shaken and thrown, only by whoever r
   // The move is saved with the throw and the luck, so the game can be played again exactly.
   const g = (await store.table(h.code))!.game, [act] = await store.actions(g.id), saved = act.action as Extract<Action, { t: 'roll' }>; assert.deepEqual(saved.how, how); assert.ok(saved.luck! > 1); assert.deepEqual(apply(g.start!, act.seat, saved).state.dice, g.state!.dice);
   await s.app.close(); rmSync(folder, { recursive: true, force: true });
+});
+test('pieces: the first to settle on one has it, and whoever was only handed it gets the one that comes free', async () => {
+  const s = await serve(), tv = await s.link(), a = await s.link(), b = await s.link(), h = await host(tv); await join1(a, h.code, 'Ann'); await join1(b, h.code, 'Ben'); await tv.cmd({ c: 'addBot', skill: 'easy' }); const have = () => tv.view.seats.map(x => x.token);
+  assert.deepEqual(have(), [0, 1, 2]); assert.equal(await b.cmd({ c: 'token', seat: 1, token: 0 }), 'ok'); assert.deepEqual(have(), [1, 0, 2]); assert.deepEqual(tv.view.room.settled, [0]);
+  assert.equal(await a.cmd({ c: 'token', seat: 0, token: 0 }), 'token-taken'); assert.equal(await a.cmd({ c: 'token', seat: 0, token: 2 }), 'ok'); assert.deepEqual(have(), [2, 0, 1]);
+  assert.equal(await b.cmd({ c: 'token', seat: 1, token: 5 }), 'ok'); assert.deepEqual([...tv.view.room.settled!].sort(), [2, 5]); assert.equal(await b.cmd({ c: 'token', seat: 1, token: 8 }), 'token-taken'); assert.equal(await b.cmd({ c: 'token', seat: 0, token: 7 }), 'other-seat');
+  assert.equal(await b.cmd({ c: 'remove', seat: 1 }), 'ok'); assert.deepEqual(tv.view.room.settled, [2]); await tv.cmd({ c: 'start' }); assert.deepEqual(tv.view.room.settled, [2]); await s.app.close();
 });

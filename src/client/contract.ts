@@ -22,10 +22,10 @@ export type PhraseKey =
   | 'h-throw' | 'h-throw-stick' | 'b-roll' | 'b-try' | 'b-fine' | 'b-pass-card' | 'b-buy' | 'b-decline' | 'b-build' | 'b-hotel' | 'b-sell' | 'b-strip' | 'b-mortgage' | 'b-unmortgage' | 'b-want' | 'b-skip'
   | 'b-keep' | 'b-lift' | 'b-end' | 'b-call' | 'b-done' | 'b-give-up'
   | 's-jail' | 's-out';
-export interface TokenLook { name: string; color: string; /** Dark or light, whichever reads on `color`. */ ink: string; /** The inside of an <svg viewBox="0 0 24 24">. */ icon: string }
+export interface TokenLook { /** Who this piece is, what they have done, and the noise they make when tapped. */ alias?: string; past?: string; cry?: Note[]; name: string; color: string; /** Dark or light, whichever reads on `color`. */ ink: string; /** The inside of an <svg viewBox="0 0 24 24">. */ icon: string }
 export type SoundName = 'dice' | 'step' | 'gain' | 'pay' | 'card' | 'build' | 'turn' | 'jail' | 'bid' | 'win';
-/** Things that touch, on the solid table: dice in the hand, dice on the felt, a banknote or deed landing, a card or deed picked up. A design may leave them out. */
-export type TouchName = 'shake' | 'hit' | 'note' | 'lift';
+/** Things that touch, on the solid table: dice in the hand, dice on the felt, a banknote or deed landing, a card or deed picked up, and the camera at the line-up. A design may leave them out. */
+export type TouchName = 'shake' | 'hit' | 'note' | 'lift' | 'snap';
 /** When a computer player has something to say: it got rent, it paid a lot, it bought, it built, it went to jail. */
 export type RemarkKey = 'gloat' | 'ouch' | 'buy' | 'build' | 'jail';
 /** [pitch in Hz, start in seconds, length in seconds, shape, loudness from 0 to 1] */
@@ -75,10 +75,18 @@ export interface Look {
 }
 export type MakeLook = (words: Words) => Look | Promise<Look>;
 /** What scene.ts exports. A design with `solid` can also be shown as a solid table. */
-export interface SceneModule { default: MakeLook; solid?: (words: Words) => Promise<SolidLook> }
+export interface SceneModule { default: MakeLook; solid?: (words: Words) => Promise<SolidLook>; /** Without it, choosing a piece shows flat pictures and there is no line-up. */ cast?: (words: Words) => Promise<CastLook>; }
 
 export interface Box { x: number; y: number; z: number; w: number; h: number; d: number }
 /** What the solid table needs on top of the flat one. */
+/** The pieces up close, for choosing one and for the line-up of everyone who has joined. */
+export interface CastLook {
+  /** A piece about one unit high that stands at 0 and looks along x. */ piece(i: number): Object3D;
+  /** What it does when somebody taps it. It is at rest at 0 and at 1. */ trick(piece: Object3D, i: number, t: number): void;
+  /** Little clouds it gives off meanwhile, and from where. */ puffs: ({ color: string; at: [number, number, number] } | null)[];
+  /** What they stand against. */ wall(): Object3D;
+  /** What each one holds up. */ board(n: number, name: string, alias: string, color: string): Mesh;
+}
 export interface SolidLook extends Look {
   /** Where a player's money and deeds lie, or the bank's (-1), for a table of `n`. `w` is how much room there is. */
   seat(i: number, n: number): Place;

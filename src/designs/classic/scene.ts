@@ -161,3 +161,5 @@ const make: MakeLook = async words => {
 export default make;
 /** The same design as a solid table, loaded only by screens that show it. */
 export const solid = async (words: Words) => (await import('./solid.ts')).solid(words);
+/** Its pieces as characters, for choosing one and for the line-up. */
+export const cast = async (words: Words) => (await import('./cast.ts')).cast(words);
