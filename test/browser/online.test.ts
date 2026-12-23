@@ -39,7 +39,8 @@ test('four people in four places play one game, leave, and carry on where they w
   // Ben is gone for good: the computer plays for him and the rest carry on.
   await play(host, [host, ann], 6);
   // The host pauses. Nobody can move, and everyone sees who is there.
-  await host.click('#menubtn'); await host.click('[data-c*=pause]'); await ann.waitForSelector('#room:not([hidden])'); await ann.click('#room [data-c*=ask]'); await until('the wish shows', 5000, async () => /wants to go on/.test(await host.locator('#room').innerText())); await host.waitForTimeout(400); await host.screenshot({ path: 'test-results/online-room.png' }); await ann.screenshot({ path: 'test-results/online-room-phone.png' });
+  await host.click('#menubtn'); await host.click('[data-c*=pause]'); // The big screen first finishes showing the move that was under way.
+  await ann.waitForSelector('#room:not([hidden])'); await until('the host sees the pause', 20000, async () => host.locator('#room').isVisible()); await ann.click('#room [data-c*=ask]'); await until('the wish shows', 5000, async () => /wants to go on/.test(await host.locator('#room').innerText())); await host.waitForTimeout(400); await host.screenshot({ path: 'test-results/online-room.png' }); await ann.screenshot({ path: 'test-results/online-room-phone.png' });
   const moves = (await state(host)).moves; await host.close(); await ann.close(); await new Promise(r => setTimeout(r, 300));
   // Later. Ben finds the game in his list, and the host sees his own table straight away.
   friend = await page(fc, '/'); await friend.waitForSelector('[data-go]'); await friend.waitForTimeout(500); await friend.screenshot({ path: 'test-results/online-start.png' }); await friend.click('[data-go]'); await friend.click('#room [data-c*=ask]');
