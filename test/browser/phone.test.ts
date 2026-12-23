@@ -8,8 +8,8 @@ const errors: string[] = []; let b: Browser, t: Awaited<ReturnType<typeof open>>
 before(async () => { t = await open('dist-test/public', (await import('../../package.json', { with: { type: 'json' } })).default.version, { think: 50 }); b = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? 'msedge', args: ['--enable-gpu', '--ignore-gpu-blocklist'] }); });
 after(async () => { await b?.close(); await t?.close(); });
 const until = async (what: string, f: () => Promise<unknown>, ms = 20000) => { const end = Date.now() + ms; while (!(await f().catch(() => false))) { if (Date.now() > end) assert.fail(`${what} (waited ${ms} ms)`); await new Promise(r => setTimeout(r, 50)); } };
-async function phone(code: string, w: number, h: number, players = 4) {
-  const g = await t.setUp(code, 'classic', Array.from({ length: players }, (_, i) => (i ? { kind: 'bot' as const } : { kind: 'phone' as const, name: 'Sal' })), s => { late(s); s.phase = { k: 'roll' }; });
+async function phone(code: string, w: number, h: number, players = 4, design = 'classic') {
+  const g = await t.setUp(code, design, Array.from({ length: players }, (_, i) => (i ? { kind: 'bot' as const } : { kind: 'phone' as const, name: 'Sal' })), s => { late(s); s.phase = { k: 'roll' }; });
   const c = await b.newContext({ viewport: { width: w, height: h }, screen: { width: w, height: h }, hasTouch: true, isMobile: true }), p = await c.newPage(); p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await p.addInitScript(([k, v]) => { localStorage.setItem(k, v); }, [`di-seat-${code}`, g.phone(0)]); await p.goto(`${t.url}/join/${code}`); await p.waitForSelector('#panel:not([hidden]) nav');
   return { p, c, board: () => p.frames().find(f => f !== p.mainFrame())! };
@@ -44,6 +44,11 @@ test('a finger moves the board, two zoom, and a press on a space shows its deed'
   await touch('touchStart', [150, 400], [250, 400]); for (let k = 1; k < 8; k++) await touch('touchMove', [150 - k * 8, 400], [250 + k * 8, 400]); await touch('touchEnd'); assert.ok((await turn()).far < 0.8);
   await board().click('#whole'); await p.waitForTimeout(1500); const at = await board().evaluate(() => { const bd = (window as any).game.board(), a = bd.look.area(39), v = bd.dice[0].position.clone().set(a.x, a.y, a.z).project(bd.camera); return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight]; });
   await p.touchscreen.tap(at[0], at[1]); await until('the deed', async () => board().locator('#info .deed').isVisible(), 3000); await p.screenshot({ path: 'test-results/phone-deed.png' }); await board().click('#info .deed'); await until('it goes away', async () => !(await board().locator('#info .deed').count()), 3000); await c.close();
+});
+test('Manchester moves on a phone while the board is open, and rests while it is put away', async () => {
+  const { p, c, board } = await phone('PHNR', 390, 750, 4, 'manchester'); await p.click('[data-id=tab-board]'); await idle(board); await p.waitForTimeout(1500); await p.screenshot({ path: 'test-results/phone-manchester.png' });
+  const f = board(), drawn = async () => { const n = 'window.game.board().gl.info.render.frame', a = await f.evaluate(n) as number; await p.waitForTimeout(1000); return (await f.evaluate(n) as number) - a; }; assert.ok(await drawn() > 5, 'it moves');
+  await p.click('[data-id=tab-play]'); await p.waitForTimeout(1000); assert.equal(await drawn(), 0, 'nothing is drawn where nobody looks'); await p.click('[data-id=tab-board]'); await p.waitForTimeout(500); assert.ok(await drawn() > 5, 'and it goes on'); await c.close();
 });
 test('the menu is short, and nothing went wrong on any page', async () => {
   const { p, c } = await phone('PHNM', 390, 750); await p.click('#panel [data-x=menu]'); assert.ok(await p.locator('#sheet button').count() <= 5); await p.screenshot({ path: 'test-results/phone-menu.png' }); await p.click('#sheet [data-x=done]'); await p.click('[data-id=roll]'); await c.close(); assert.deepEqual(errors, []);

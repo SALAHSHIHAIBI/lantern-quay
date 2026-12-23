@@ -133,8 +133,8 @@ export class Table3D implements Stage {
     const w = (this.phone ? 4 : 2.6) * Math.max(1, Math.min(2, this.speed)); let off = 0;
     for (let i = 0; i < 5; i++) { for (let k = 0; k < 4; k++) { this.vel[i] += ((this.goal[i] - this.cur[i]) * w * w - this.vel[i] * 2 * w) * (dt / 4); this.cur[i] += this.vel[i] * (dt / 4); } off += Math.abs(this.goal[i] - this.cur[i]) + Math.abs(this.vel[i]); }
     if (off > 0.004) this.touch();
-    // A living middle is drawn about 30 times a second, and its shadows stay as they are, which keeps it cheap.
-    this.still += gap; const lives = !!this.look.alive && this.motion === 'full' && !document.hidden && this.still > 30; if (lives) { this.look.alive!(Math.min(0.1, this.still / 1000)); this.still = 0; }
+    // A living middle is drawn about 30 times a second, and its shadows stay as they are, which keeps it cheap. It rests while the board is put away on a phone.
+    this.still += gap; const lives = !!this.look.alive && this.motion === 'full' && this.still > 30 && !document.hidden && this.el.clientWidth > 0; if (lives) { this.look.alive!(Math.min(0.1, this.still / 1000)); this.still = 0; }
     const moved = this.dirty > 0; if (!moved && !lives) return; if (moved) this.dirty--;
     if (gap < 400) { this.times.push(gap); if (this.times.length > 240) this.times.shift(); }
     const [x, z, far, around, up] = this.cur; this.aim(this.camera, x + this.turn.x, z + this.turn.z, far * this.turn.far, around + this.turn.around, MathUtils.clamp(up + this.turn.up, 0.25, 1.5));
