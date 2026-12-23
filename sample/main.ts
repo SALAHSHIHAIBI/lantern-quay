@@ -6,6 +6,7 @@ import { Table, type View } from '../src/table/table.ts';
 import { Panel, deedCard } from '../src/client/panel.ts';
 import { badge, chip, describe, esc, nameOf, say } from '../src/client/say.ts';
 import { clack, play, sound, useSounds, wake } from '../src/client/sound.ts';
+import { physics } from '../src/client/three/toss.ts';
 import { Table3D } from '../src/client/three/table3d.ts';
 import words from '../src/designs/classic/words.ts';
 import { solid } from '../src/designs/classic/solid.ts';
@@ -107,5 +108,7 @@ void (async () => {
   board.onpick = i => { if (!view || busy) return; looking = i !== null && 'price' in BOARD[i] && i !== looking ? i : null; info(view); };
   try { const m = localStorage.getItem('di-motion'); if (m === 'reduced' || m === 'off') setMotion(m); } catch { /* private mode */ }
   fit(); await board.start(); fit(); board.rest(true); deal(); $('load').hidden = true;
+  // Say so if the dice physics cannot start here, since the throw would silently be skipped.
+  physics().then(() => { $('bar').dataset.dice = 'ready'; }, e => { console.error(e); feed('The dice cannot be thrown in this browser, so they are only placed.'); });
 })().catch(e => { console.error(e); $('load').textContent = 'This browser cannot show 3D. Try a current Chrome, Edge, Safari or Firefox.'; });
 Object.assign(window, { sample: { board: () => board, view: () => view, busy: () => busy, state: () => $('say').textContent } });
