@@ -29,7 +29,7 @@ for (const design of ['classic', 'manchester']) test(`the commentators remind a 
   const page = await browser.newPage(), errors: string[] = [], said: string[] = []; page.on('pageerror', e => errors.push(e.message)); page.on('response', r => { if (r.url().includes('/talk/')) { said.push(r.url()); assert.equal(r.status(), 200); } });
   await page.addInitScript(x => localStorage.setItem('di-table', x), g.screen); await page.goto(table.url); await page.waitForSelector('#local [data-id=roll]');
   assert.deepEqual(said, [], 'nothing has happened'); assert.match(await page.evaluate(d => import(`/designs/${d}/sounds.js`).then(m => m.default.music[0].file), design), /heist/);
-  await page.mouse.click(5, 5); for (const end = Date.now() + 40000; said.length < 2; await page.waitForTimeout(200)) assert.ok(Date.now() < end, 'nobody was reminded to roll'); assert.ok(said[0].includes(`/designs/${design}/talk/`), 'he says who he means');
+  await page.mouse.click(5, 5); for (const end = Date.now() + 40000; said.length < 2; await page.waitForTimeout(200)) assert.ok(Date.now() < end, 'nobody was reminded to roll'); assert.ok((said as string[])[0].includes(`/designs/${design}/talk/`), 'he says who he means');
   await page.waitForFunction(() => (window as any).game.idle()); said.length = 0;
   await page.evaluate(`document.body.insertAdjacentHTML('beforeend', '<button id=zz style="position:fixed;inset:0 auto auto 0;z-index:99" data-c=\\'{"c":"surrender","seat":0}\\'>x</button>')`); await page.click('#zz');
   for (const end = Date.now() + 30000; said.length < 2; await page.waitForTimeout(200)) assert.ok(Date.now() < end, `${said.length} lines`);
