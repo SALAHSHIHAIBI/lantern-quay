@@ -89,6 +89,7 @@ export function createApp(o: Options) {
 
   async function handle(c: Client, msg: ToServer) {
     const t = c.open;
+    if (msg?.m === 'ping') { send(c, { m: 'pong' }); return; }
     if (msg?.m === 'host' && !t) {
       let key = String(msg.key ?? ''), at = msg.code && key ? await load(String(msg.code).toUpperCase()) : null;
       if (!at || at.table.game.screen !== scramble(key)) {
@@ -122,6 +123,7 @@ export function createApp(o: Options) {
   const http = createServer((req, res) => {
     let path: string;
     try { path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname); } catch { res.writeHead(400).end(); return; }
+    if (o.proxied && req.headers['x-forwarded-proto'] === 'http') { res.writeHead(301, { location: o.base + path }).end(); return; }
     if (path === '/health') {
       void store.healthy().then(ok => res.writeHead(ok ? 200 : 503, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ ok, version: o.version })));
       return;

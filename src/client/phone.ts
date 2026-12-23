@@ -2,20 +2,20 @@ import { actor } from '../engine/engine.ts';
 import type { ToClient } from '../table/protocol.ts';
 import type { Command, View } from '../table/table.ts';
 import type { Words } from './contract.ts';
-import { Link, loadWords, store } from './link.ts';
+import { Link, lastTable, loadWords, store } from './link.ts';
 import { Panel } from './panel.ts';
 import { esc } from './say.ts';
 import { gone, seatList, upToDate } from './shared.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-let code = decodeURIComponent(location.pathname.split('/')[2] ?? '').toUpperCase().slice(0, 4), name = store.get('name'), token = '', wasMine = false, held: View | null = null, shown: View | null = null, noteTimer = 0;
+let code = decodeURIComponent(location.pathname.split('/')[2] ?? '').toUpperCase().slice(0, 4) || lastTable(), name = store.get('name'), token = '', wasMine = false, held: View | null = null, shown: View | null = null, noteTimer = 0;
 let words: Words, panel: Panel;
 const show = (id: string) => ['join', 'lobby', 'panel'].forEach(x => { $(x).hidden = x !== id; });
 function note(text: string, keep = false) { $('note').textContent = text; $('note').hidden = !text; clearTimeout(noteTimer); if (!keep) noteTimer = window.setTimeout(() => { $('note').hidden = true; }, 3500); }
 const cmd = (c: Command) => link.cmd(c);
 
 const link = new Link(() => ({ m: 'join', code, name, token, rejoin: !!token }), (m: ToClient) => {
-  if (m.m === 'joined') { upToDate(m.version); token = m.token; store.set(`seat-${code}`, token); store.set('name', name); history.replaceState(null, '', `/join/${code}`); }
+  if (m.m === 'joined') { upToDate(m.version); token = m.token; store.set(`seat-${code}`, token); store.set('name', name); store.set('code', code); history.replaceState(null, '', `/join/${code}`); }
   else if (m.m === 'error') { note(words.errors[m.code]); panel.free(); if (!token) link.stop(); }
   else if (m.m === 'gone') leave(words.errors[m.code]);
   else if (m.m === 'view') {
@@ -23,7 +23,7 @@ const link = new Link(() => ({ m: 'join', code, name, token, rejoin: !!token }),
     held = m.v; if (!m.busy || !shown) void draw(); else $('panel').classList.add('busy');
   } else if (m.m === 'shown' && held && m.seq >= held.seq) void draw();
 }, up => note(up ? '' : 'Reconnecting…', !up));
-function leave(why: string) { token = ''; store.set(`seat-${code}`, ''); link.stop(); held = shown = null; show('join'); note(why); }
+function leave(why: string) { token = ''; store.set(`seat-${code}`, ''); store.set('code', ''); link.stop(); held = shown = null; show('join'); note(why); }
 
 async function design(id: string) { if (words?.id === id) return; words = await loadWords(id); panel.w = words; title(); }
 function title() { document.title = words.title; document.querySelectorAll('[data-title]').forEach(e => { e.textContent = words.title; }); }

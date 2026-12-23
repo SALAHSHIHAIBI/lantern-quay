@@ -19,7 +19,7 @@ let view: View | null = null, words: Words, board: Board3D | null = null, invite
 const queue: View[] = [];
 /** Several updates are waiting, so hurry. */
 const rush = () => (queue.length > 3 ? 6 : queue.length > 1 ? 1.8 : 1);
-const wait = (ms: number) => new Promise(r => setTimeout(r, ms / rush()));
+const wait = (ms: number) => (document.hidden ? Promise.resolve() : new Promise(r => setTimeout(r, ms / rush())));
 const colors = (v: View) => v.seats.map(s => words.tokens[s.token].color), names = (v: View) => v.seats.map(s => nameOf(words, s));
 function note(text: string, keep = false) { $('note').textContent = text; $('note').hidden = !text; clearTimeout(noteTimer); if (!keep) noteTimer = window.setTimeout(() => { $('note').hidden = true; }, 3500); }
 
@@ -29,12 +29,16 @@ function fit() {
   board.resize(w, h, narrow ? { x: 0, y: game ? rem * 9 : 0, w, h: game ? h * 0.46 : h } : game ? { x: rem * 21, y: rem, w: w - rem * 49, h: h - rem * 2 } : { x: 0, y: 0, w, h });
 }
 addEventListener('resize', fit);
+const born = Date.now();
+function reload() { const again = () => { if (!document.hidden) location.reload(); }; document.addEventListener('visibilitychange', again); setTimeout(again, Math.max(500, 5000 - (Date.now() - born))); }
 async function design(id: string) {
   if (words?.id === id && board) return;
   words = await loadWords(id); document.title = words.title; useSounds(words); local.w = words; board?.stop(); board = null; pieces = '';
   const old = $('board'), el = old.cloneNode() as HTMLCanvasElement; old.replaceWith(el);
   const url = `/designs/${id}/scene.js`, make = (await import(url)).default as MakeLook; let b: Board3D;
   try { b = new Board3D(el, await make(words), calm); } catch (e) { console.error(e); note('This browser cannot show 3D. Try a current Chrome, Edge, Safari or Firefox.', true); return; }
+  // A sleeping computer can lose the picture. Loading the page again brings it back, and the game is on the server.
+  el.addEventListener('webglcontextlost', () => { if (board === b) reload(); });
   board = b; fit(); await b.start(); fit();
   el.addEventListener('click', e => { if (!view?.game) return; const i = b.pick(e.clientX, e.clientY); looking = i !== null && 'price' in BOARD[i] && i !== looking ? i : null; if (!busy) info(view); });
 }
@@ -73,7 +77,7 @@ async function pump() {
     const v = queue.shift()!;
     try {
       await design(v.design);
-      if (v.game) { const fresh = !view?.game; $('lobby').hidden = true; crew(v); if (fresh || !cash.length) cash = v.game.players.map(p => p.cash); if (fresh) { view = v; fit(); } if (v.events.length) { $('local').hidden = true; for (const e of v.events) await showEvent(e, v); } }
+      if (v.game) { const fresh = !view?.game; $('lobby').hidden = true; crew(v); if (fresh || !cash.length) cash = v.game.players.map(p => p.cash); if (fresh) { view = v; fit(); } if (v.events.length) { $('local').hidden = $('away').hidden = true; for (const e of v.events) await showEvent(e, v); } }
       view = v; if (!queue.length || v.events.length) render(v);
     } catch (e) { console.error(e); }
     link.send({ m: 'shown', seq: v.seq });
@@ -98,23 +102,30 @@ function info(v: View) {
   if (ph.k === 'trade' && !couch && looking === null) { const list = (x: typeof ph.give) => [...x.deeds.map(i => chip(words, i) + esc(words.spaces[i])), ...(x.cash ? [words.money(x.cash)] : []), ...(x.passes ? [`${x.passes} × ${esc(say(words, 'pass-card'))}`] : [])].map(t => `<li>${t}</li>`).join(''); html = `<div class="deed two"><div><h4>${esc(who[ph.from])} gives</h4><ul>${list(ph.give)}</ul></div><div><h4>${esc(who[ph.to])} gives</h4><ul>${list(ph.get)}</ul></div></div>`; }
   $('info').innerHTML = html; board?.highlight(space);
 }
+const code = (text: string) => { const q = qrcode(0, 'M'); q.addData(text); q.make(); return `<div class="qr">${q.createSvgTag({ scalable: true, margin: 0 })}</div>`; };
+/** The player to move has lost their phone. Say how to go on, instead of only waiting. */
+function away(v: View, now: number) {
+  const s = v.seats[now], el = $('away'), was = el.hidden; el.hidden = !s || s.kind !== 'phone' || s.online || s.auto; if (el.hidden) return; const who = esc(nameOf(words, s));
+  el.innerHTML = `${code(invite || location.href)}<div><h3>${who}'s phone is away</h3><p>Scan to come back, or enter <b>${esc(v.code)}</b>. The game is saved.</p></div><button class="main" ${c({ c: 'sit', seat: now })}>Play for ${who} on this screen</button><button ${c({ c: 'auto', seat: now, on: true })}>Let the computer play for ${who}</button>`;
+  if (was && !menuOpen) focusFirst(el);
+}
 const local = new Panel($('local'), null as unknown as Words, a => view?.game && link.cmd({ c: 'act', seat: actor(view.game), a, moves: view.moves }));
 function render(v: View) {
-  const s = v.game; $('menubtn').hidden = false; $('players').hidden = $('side').hidden = !s;
+  const s = v.game; $('menubtn').hidden = false; $('away').hidden = true; $('players').hidden = $('side').hidden = !s;
   if (!s) { cash = []; pieces = ''; board?.players([]); board?.sync(null, [], -1); board?.highlight(null); fit(); $('feed').innerHTML = ''; lobby(v); if (menuOpen) menu(); return; }
   $('lobby').hidden = true; cash = s.players.map(p => p.cash); crew(v); drawPlayers(v); const now = actor(s), seat = v.seats[now], who = names(v), ph = s.phase, my = seat?.kind === 'screen' && !seat.auto;
   $('local').hidden = !my; if (my) { local.update(v, now); if (!menuOpen && !$('local').contains(document.activeElement)) focusFirst($('local')); }
-  if (board) { board.speed = 1; board.sync(s, colors(v), now); if (now < 0 || queue.length === 0) board.home(); } looking = null; info(v);
+  if (board) { board.speed = 1; board.sync(s, colors(v), now); if (now < 0 || queue.length === 0) board.home(); } looking = null; info(v); away(v, now);
   if (ph.k === 'over') { headline(say(words, 'e-over', { p: who[ph.winner] })); if (!menuOpen) openMenu(); }
   else if (ph.k === 'auction') headline(`${ph.leader < 0 ? say(words, 'h-no-bid') : say(words, 'h-bid', { p: who[ph.leader], n: words.money(ph.bid) })}. ${who[now]}'s bid`);
-  else headline(`${who[now]}${seat.kind === 'bot' || seat.auto ? ' is thinking' : seat.kind === 'phone' ? (seat.online ? ', look at your phone' : ' has lost connection') : ', your move'}`);
+  else headline(`${who[now]}${seat.kind === 'bot' || seat.auto ? ' is thinking' : seat.kind === 'phone' ? (seat.online ? ', look at your phone' : ', come back to play') : ', your move'}`);
 }
 const focusFirst = (root: HTMLElement) => (root.querySelector<HTMLElement>('button.main:not(:disabled)') ?? root.querySelector<HTMLElement>('button:not(:disabled)'))?.focus({ preventScroll: true });
 const c = (x: Command) => `data-c="${esc(JSON.stringify(x))}"`;
 
 function lobby(v: View) {
-  const el = $('lobby'), had = (document.activeElement as HTMLElement)?.dataset?.k, full = v.seats.length >= 8, qr = qrcode(0, 'M'); el.hidden = false; qr.addData(invite || location.href); qr.make();
-  el.innerHTML = `<div class="hello"><h1>${esc(words.title)}</h1><p>${esc(words.tagline)}</p><div class="invite"><div class="qr">${qr.createSvgTag({ scalable: true, margin: 0 })}</div><div><small>Scan to play on your phone, or go to</small><b>${esc(invite.replace(/^https?:\/\//, '').replace(/\/join\/.*/, '/join'))}</b><small>and enter</small><strong>${esc(v.code)}</strong></div></div></div>
+  const el = $('lobby'), had = (document.activeElement as HTMLElement)?.dataset?.k, full = v.seats.length >= 8; el.hidden = false;
+  el.innerHTML = `<div class="hello"><h1>${esc(words.title)}</h1><p>${esc(words.tagline)}</p><div class="invite">${code(invite || location.href)}<div><small>Scan to play on your phone, or go to</small><b>${esc(invite.replace(/^https?:\/\//, '').replace(/\/join\/.*/, '/join'))}</b><small>and enter</small><strong>${esc(v.code)}</strong></div></div></div>
     <div class="setup"><h2>Players</h2>${v.seats.length ? seatList(words, v, -1) : '<p>Nobody is here yet. Two to eight can play.</p>'}
     <div class="adds"><button data-k="me" ${full ? 'disabled' : ''} ${c({ c: 'addSeat', name: `Player ${v.seats.length + 1}`, pad: -1 })}>Add a player<small>On this screen</small></button>${(['easy', 'steady', 'sharp'] as const).map(k => `<button data-k="${k}" ${full ? 'disabled' : ''} ${c({ c: 'addBot', skill: k })}>Add computer<small>${k[0].toUpperCase() + k.slice(1)}</small></button>`).join('')}</div>
     ${designs.length > 1 ? `<h3>Design</h3><div class="adds">${designs.map(d => `<button data-k="d-${d}" class="${d === v.design ? 'on' : ''}" ${c({ c: 'design', id: d })}>${esc(d[0].toUpperCase() + d.slice(1))}</button>`).join('')}</div>` : ''}
@@ -123,7 +134,7 @@ function lobby(v: View) {
   if (!menuOpen) ([...el.querySelectorAll<HTMLElement>('[data-k]:not(:disabled)')].find(b => b.dataset.k === had) ?? el.querySelector<HTMLElement>('.main:not(:disabled)') ?? el.querySelector<HTMLElement>('.adds button'))?.focus({ preventScroll: true });
 }
 function openMenu() { menuOpen = true; menu(); focusFirst($('menu')); }
-function closeMenu() { menuOpen = false; $('menu').hidden = true; focusFirst($(view?.game ? 'local' : 'lobby')); }
+function closeMenu() { menuOpen = false; $('menu').hidden = true; focusFirst(area()); }
 function menu() {
   const v = view, g = v?.game, over = g?.phase.k === 'over', el = $('menu'); if (!v) return; el.hidden = false;
   const last = over && g ? `<h2>${esc(say(words, 'e-over', { p: names(v)[(g.phase as { winner: number }).winner] }))}</h2>` : '<h2>Menu</h2>';
@@ -141,7 +152,7 @@ document.addEventListener('click', e => {
 });
 
 // ---- Controllers, remotes and keys ----
-const area = () => (menuOpen ? $('menu') : view?.game ? $('local') : $('lobby'));
+const area = () => (menuOpen ? $('menu') : view?.game ? $($('away').hidden ? 'local' : 'away') : $('lobby'));
 /** In a game, a controller that belongs to one player may only act on that player's turn. */
 function allowed(pad: number) { if (menuOpen || !view?.game || pad < 0) return true; const owner = view.seats[actor(view.game)]?.pad ?? -1; return owner === pad || (owner < 0 && !view.seats.some(s => s.pad === pad)); }
 listen({
@@ -163,6 +174,8 @@ const link = new Link(() => ({ m: 'host', ...saved() }), (m: ToClient) => {
   else if (m.m === 'error' && words) { note(words.errors[m.code]); local.free(); }
 }, up => note(up ? '' : 'Reconnecting…', !up));
 fit();
-void fetch('/designs.json').then(r => r.json()).then(async d => { designs = d; link.open(); }).catch(gone);
+// A phone that opens the plain address wants its seat, not a second big screen. The join page links back here.
+const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600 && !location.search.includes('screen');
+if (phone) location.replace('/join'); else void fetch('/designs.json').then(r => r.json()).then(async d => { designs = d; link.open(); }).catch(gone);
 // For automatic checks of the picture.
 Object.assign(window, { game: { state: () => view, info: () => board?.info(), idle: () => !busy && !queue.length, board: () => board } });

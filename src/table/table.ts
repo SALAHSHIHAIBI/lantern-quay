@@ -35,6 +35,8 @@ export type Command =
   | { c: 'addBot'; skill: Skill } | { c: 'addSeat'; name: string; pad: number } | { c: 'remove'; seat: number }
   | { c: 'token'; seat: number; token: number } | { c: 'rename'; seat: number; name: string } | { c: 'design'; id: string }
   | { c: 'start' } | { c: 'restart' } | { c: 'lobby' } | { c: 'reopen'; id: string } | { c: 'auto'; seat: number; on: boolean }
+  /** The big screen takes over a player whose phone is away. */
+  | { c: 'sit'; seat: number }
   /** `moves` is how many actions the sender had seen, so a press meant for an earlier moment does nothing. */
   | { c: 'act'; seat: number; a: Action; moves: number };
 export interface SeatView { name: string; kind: SeatKind; skill: Skill; token: number; auto: boolean; pad: number; online: boolean }
@@ -109,7 +111,7 @@ export class Table {
   private deserted() {
     const { seats } = this.game;
     if (seats.some(s => s.kind === 'phone' && this.here.has(s.key))) return false;
-    return !this.screens.size || (seats.some(s => s.kind === 'phone') && !seats.some(s => s.kind === 'screen'));
+    return !this.screens.size || (seats.some(s => s.kind === 'phone' && !s.auto) && !seats.some(s => s.kind === 'screen'));
   }
 
   // ---- Changes ----
@@ -151,11 +153,20 @@ export class Table {
     try {
       await this.change(() => {
         const back = this.seatOf(key);
-        if (back < 0) return { to: { game: this.seated('phone', name, key) } };
+        if (back < 0) {
+          const lost = this.lost(name);
+          return { to: { game: lost < 0 ? this.seated('phone', name, key) : this.withSeat(lost, { key, auto: false }) } };
+        }
         if (this.game.seats[back].auto) return { to: { game: this.withSeat(back, { auto: false }) } };
         this.tell([]); return null;
       });
     } catch (e) { this.here.delete(key); throw e; }
+  }
+  /** During a game, someone with another phone or browser may take the seat of an absent player: the one with their name, or the only one. */
+  private lost(name: unknown): number {
+    if (this.game.status === 'lobby') return NOBODY;
+    const away = this.game.seats.flatMap((s, i) => (s.kind === 'phone' && !this.here.has(s.key) ? [i] : [])), called = cleanName(name).toLowerCase();
+    return away.find(i => this.game.seats[i].name.toLowerCase() === called) ?? (away.length === 1 ? away[0] : NOBODY);
   }
   private withSeat(i: number, x: Partial<Seat>): GameRecord { return { ...this.game, seats: this.game.seats.map((s, k) => (k === i ? { ...s, ...x } : s)) }; }
 
@@ -175,6 +186,10 @@ export class Table {
           if (cmd.moves !== g.moves && cmd.a?.t !== 'call') { this.tell([]); return null; }
           return this.play(seat, cmd.a, id);
         case 'auto': mine(); return { to: { game: this.withSeat(seat, { auto: !!cmd.on }) } };
+        case 'sit':
+          if (!screen) throw new TableError('screen-only');
+          if (s?.kind !== 'phone' || this.here.has(s.key)) throw new TableError('other-seat');
+          return { to: { game: this.withSeat(seat, { kind: 'screen', key: '', auto: false }) } };
         case 'addBot': return { to: { game: this.seated('bot', '', '', SKILLS.find(k => k === cmd.skill) ?? 'steady') } };
         case 'addSeat': if (!screen) throw new TableError('screen-only'); return { to: { game: this.seated('screen', cmd.name, '', 'steady', Number.isInteger(cmd.pad) ? cmd.pad : -1) } };
         case 'remove': {

@@ -12,7 +12,9 @@ export type ToServer =
   /** `id` makes sending the same command twice harmless. */
   | { m: 'cmd'; id: string; c: Command }
   | { m: 'shown'; seq: number }
-  | { m: 'recent' };
+  | { m: 'recent' }
+  /** Asks whether the line still works. A browser is never told when one dies silently. */
+  | { m: 'ping' };
 export type ToClient =
   | { m: 'hosted'; code: string; key: string; url: string; version: string }
   | { m: 'joined'; code: string; token: string; version: string }
@@ -20,6 +22,7 @@ export type ToClient =
   | { m: 'view'; v: View; busy: boolean }
   | { m: 'shown'; seq: number }
   | { m: 'ok'; id: string }
+  | { m: 'pong' }
   | { m: 'recent'; games: RecentGame[] }
   | { m: 'error'; code: ErrorCode; id?: string }
   /** The table or the seat no longer exists. */

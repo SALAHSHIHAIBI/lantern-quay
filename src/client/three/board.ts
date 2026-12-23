@@ -27,7 +27,7 @@ export class Board3D {
     this.gl = new WebGLRenderer({ canvas: el, antialias: true, powerPreference: 'high-performance' });
     this.gl.toneMapping = NeutralToneMapping; this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = PCFShadowMap; this.gl.shadowMap.autoUpdate = false;
     const pm = new PMREMGenerator(this.gl); this.env = pm.fromScene(new RoomEnvironment(), 0.04); this.scene.environment = this.env.texture; this.scene.environmentIntensity = 0.32; pm.dispose();
-    el.addEventListener('webglcontextrestored', () => this.touch());
+    document.addEventListener('visibilitychange', this.finish);
   }
   async start() {
     const { look, scene } = this, many = (m: { geometry: BufferGeometry; material: Material }, n: number, shadow = true) => { const x = new InstancedMesh(m.geometry, m.material, n); x.count = 0; x.castShadow = x.receiveShadow = shadow; x.frustumCulled = false; scene.add(x); return x; };
@@ -40,7 +40,10 @@ export class Board3D {
     this.dice = [0, 1].map(i => { const d = look.dice.make(), t = look.dice.tray; d.position.set(t.x + (i ? 0.7 : -0.7) * look.dice.size, t.y + look.dice.size / 2, t.z); scene.add(d); return d; });
     this.home(true); warmDice(); this.frame = requestAnimationFrame(this.tick);
   }
-  stop() { this.gone = true; cancelAnimationFrame(this.frame); this.env.dispose(); this.scene.traverse(o => { const m = o as Mesh; m.geometry?.dispose(); for (const x of [m.material].flat()) { (x as { map?: { dispose(): void } })?.map?.dispose(); x?.dispose(); } }); this.gl.dispose(); }
+  stop() { this.gone = true; document.removeEventListener('visibilitychange', this.finish); this.skip(); cancelAnimationFrame(this.frame); this.env.dispose(); this.scene.traverse(o => { const m = o as Mesh; m.geometry?.dispose(); for (const x of [m.material].flat()) { (x as { map?: { dispose(): void } })?.map?.dispose(); x?.dispose(); } }); this.gl.dispose(); }
+  /** Nothing is drawn while the page is in the background, so whatever is moving goes straight to its end. */
+  private finish = () => { if (document.hidden) this.skip(); };
+  private skip() { for (const j of [...this.jobs]) { this.jobs.delete(j); j(1e6); } this.touch(); }
   touch() { this.dirty = true; }
   info() { return { calls: this.gl.info.render.calls, triangles: this.gl.info.render.triangles, scale: this.scale }; }
 
@@ -91,7 +94,7 @@ export class Board3D {
   }
   /** Runs `fn` with progress from 0 to 1 over `ms`. */
   private run(ms: number, fn: (t: number) => void): Promise<void> {
-    if (this.calm || ms <= 0) { fn(1); this.touch(); return Promise.resolve(); }
+    if (this.calm || ms <= 0 || document.hidden || this.gone) { fn(1); this.touch(); return Promise.resolve(); }
     return new Promise(ok => { let t = 0; this.jobs.add(dt => { t = Math.min(1, t + (dt * 1000 * this.speed) / ms); fn(t); if (t >= 1) ok(); return t < 1; }); });
   }
 
