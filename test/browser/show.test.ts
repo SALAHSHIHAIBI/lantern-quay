@@ -10,8 +10,8 @@ const version = JSON.parse(readFileSync('package.json', 'utf8')).version, errors
 let b: Browser, t: Awaited<ReturnType<typeof open>>;
 before(async () => { t = await open('dist-test/public', version, { think: 50 }); b = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? 'msedge', args: ['--enable-gpu', '--ignore-gpu-blocklist'] }); });
 after(async () => { await b?.close(); await t?.close(); });
-async function screen(code: string, change: (s: State) => void, reducedMotion: 'reduce' | 'no-preference' = 'no-preference', seats: { kind: 'screen' | 'bot' | 'phone' }[] = [{ kind: 'screen' }, { kind: 'bot' }]) {
-  const g = await t.setUp(code, 'classic', seats, change), c = await b.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion }), p = await c.newPage();
+async function screen(code: string, change: (s: State) => void, reducedMotion: 'reduce' | 'no-preference' = 'no-preference', seats: { kind: 'screen' | 'bot' | 'phone' }[] = [{ kind: 'screen' }, { kind: 'bot' }], design = 'classic') {
+  const g = await t.setUp(code, design, seats, change), c = await b.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion }), p = await c.newPage();
   p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await p.addInitScript(x => localStorage.setItem('di-table', x), g.screen); await p.goto(t.url); await p.waitForSelector('#local [data-id]'); await until(p, 'window.game.info()?.calls > 0 && window.game.idle()'); return { p, c, g };
 }
@@ -46,6 +46,12 @@ for (const way of ['stop', 'side']) test(`an agreed trade is shown to everyone: 
   const t0 = Date.now(); await p.click('#local [data-id=accept]'); await p.waitForSelector('#trade:not([hidden])'); assert.match(await p.locator('#trade').innerText(), /Guildhall Square[\s\S]*Mill Street|Mill Street[\s\S]*Guildhall Square/); assert.equal(await p.locator('#trade.aside').count(), way === 'side' ? 1 : 0);
   await p.waitForTimeout(1900); await p.screenshot({ path: `test-results/show-trade-${way}.png` }); await until(p, 'window.game.idle()'); const took = Date.now() - t0; if (way === 'stop') assert.ok(took > 4500, `${took} ms`); else assert.ok(took < 3500, `${took} ms`);
   const d = (await game(p)).game.deeds; assert.deepEqual([d[24].owner, d[6].owner], [0, 1]); await c.close();
+});
+test('Manchester keeps moving while nobody plays, unless animations are off, and Classic rests', async () => {
+  const drawn = async (p: Page) => { await p.waitForTimeout(4000); const n = 'window.game.board().gl.info.render.frame', a = await p.evaluate(n) as number; await p.waitForTimeout(1000); return (await p.evaluate(n) as number) - a; }, seats: { kind: 'screen' }[] = [{ kind: 'screen' }, { kind: 'screen' }];
+  const { p, c } = await screen('SHWM', () => {}, 'no-preference', seats, 'manchester'); const lively = await drawn(p); assert.ok(lively > 10 && lively < 80, `the city lives (${lively})`);
+  await p.evaluate("window.game.board().motion = 'off'"); assert.equal(await drawn(p), 0, 'and holds still when asked'); await c.close();
+  const k = await screen('SHWK', () => {}, 'no-preference', seats); assert.equal(await drawn(k.p), 0, 'Classic draws nothing while nothing happens'); await k.c.close();
 });
 test('nothing went wrong on any page', () => assert.deepEqual(errors, []));
 

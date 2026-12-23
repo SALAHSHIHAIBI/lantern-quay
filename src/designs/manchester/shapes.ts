@@ -17,9 +17,9 @@ export const box = (w: number, h: number, d: number, c: string, x = 0, y = 0, z 
 export const soft = (w: number, h: number, d: number, r: number, c: string, x = 0, y = 0, z = 0) => tint(new RoundedBoxGeometry(w, h, d, 3, r), c, at(x, y + h / 2, z));
 export const rod = (r: number, h: number, c: string, x = 0, y = 0, z = 0, top = r, n = 16) => tint(new CylinderGeometry(top, r, h, n), c, at(x, y + h / 2, z));
 export const ball = (r: number, c: string, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => tint(new SphereGeometry(r, 20, 14).scale(sx, sy, sz), c, at(x, y, z));
-const wire = (c: string, r: number, ...p: [number, number, number][]) => tint(new TubeGeometry(new CatmullRomCurve3(p.map(x => new Vector3(...x))), 20, r, 8), c);
+export const wire = (c: string, r: number, ...p: [number, number, number][]) => tint(new TubeGeometry(new CatmullRomCurve3(p.map(x => new Vector3(...x))), 20, r, 8), c);
 /** A cylinder lying across (along z), as wheels do. */
-const wheel = (r: number, w: number, c: string, x: number, y: number, z: number) => tint(new CylinderGeometry(r, r, w, 18), c, at(x, y, z, Math.PI / 2));
+export const wheel = (r: number, w: number, c: string, x: number, y: number, z: number) => tint(new CylinderGeometry(r, r, w, 18), c, at(x, y, z, Math.PI / 2));
 
 /** The pieces, each about one unit tall and looking along +x, in the order of the words. */
 export const PIECES: ((c: string) => G[])[] = [
@@ -78,7 +78,7 @@ export const prison = (): G[] => {
   for (const s of [-1, 1]) { out.push(box(a * 2, 0.13, 0.07, RED, 0, 0, s * a), box(0.07, 0.13, a * 2, RED, s * a, 0, 0), box(a * 2, 0.03, 0.04, ROOF, 0, 0.56, s * a), box(0.04, 0.03, a * 2, ROOF, s * a, 0.56, 0)); for (let k = 1; k < 6; k++) { const t = -a + (k * a) / 3; out.push(rod(0.016, 0.45, ROOF, t, 0.12, s * a, 0.016, 8), rod(0.016, 0.45, ROOF, s * a, 0.12, t, 0.016, 8)); } }
   out.push(rod(0.115, 1.05, '#b0523a', a, 0, -a, 0.08, 8), ...[0.35, 0.68].map(y => rod(0.11 - y * 0.02, 0.03, '#e0cba6', a, y, -a, undefined, 8)), rod(0.09, 0.05, '#e0cba6', a, 1.03, -a, 0.13, 8), rod(0.1, 0.16, '#b0523a', a, 1.08, -a, 0.1, 8), rod(0.13, 0.03, '#e0cba6', a, 1.24, -a, 0.13, 8), tint(new ConeGeometry(0.11, 0.22, 8), ROOF, at(a, 1.38, -a))); return out;
 };
-const tree = (x: number, z: number, k: number, c: string): G[] => [rod(0.03 * k, 0.24 * k, '#6b4a2c', x, 0, z, 0.02 * k, 8), tint(new IcosahedronGeometry(0.19 * k, 1), c, at(x, 0.36 * k, z)), tint(new IcosahedronGeometry(0.13 * k, 1), '#5aa35a', at(x + 0.08 * k, 0.48 * k, z + 0.04 * k))];
+export const tree = (x: number, z: number, k: number, c: string): G[] => [rod(0.03 * k, 0.24 * k, '#6b4a2c', x, 0, z, 0.02 * k, 8), tint(new IcosahedronGeometry(0.19 * k, 1), c, at(x, 0.36 * k, z)), tint(new IcosahedronGeometry(0.13 * k, 1), '#5aa35a', at(x + 0.08 * k, 0.48 * k, z + 0.04 * k))];
 /** Trees, a bench and a boat on the lake. */
 export const park = (): G[] => [tint(lathe([0, 0, 0.3, 0, 0.31, 0.01, 0, 0.014]), '#6fa3bd', at(0.28, 0, 0.02)), tint(wedge([-0.13, 0.07, -0.09, 0.015, 0.09, 0.015, 0.14, 0.075], 0.07, 0.012), BRICK, at(0.28, 0.005, 0.02, 0, 0.5)), ...tree(-0.12, -0.14, 1.15, '#3f8a4c'), ...tree(0.2, -0.26, 0.85, '#4b9455'), ...tree(-0.22, 0.24, 0.9, '#367c45'), box(0.24, 0.02, 0.08, '#8a5a35', 0.02, 0.08, 0.27), box(0.24, 0.07, 0.015, '#8a5a35', 0.02, 0.12, 0.225), ...[-0.08, 0.12].map(x => box(0.02, 0.08, 0.07, DARK, x, 0, 0.27))];
 /** A police van. Its lamp is added by the table. */

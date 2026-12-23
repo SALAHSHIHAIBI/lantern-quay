@@ -4,10 +4,10 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import type { Look, MakeLook, Words } from '../../client/contract.ts';
 import { DIE_FACES, canvas, die, join, tint, wood } from '../../client/three/parts.ts';
 import { BOARD } from '../../engine/board.ts';
-import { BAR, BEE, BRICK, CORNER, SIDE, TOP, place, print } from './print.ts';
+import { BAR, BEE, BRICK, CORNER, SIDE, TOP, place, print, standAt } from './print.ts';
 import { PIECES, at, mill, terrace } from './shapes.ts';
 
-export const fonts = () => Promise.all(['700 40px Josefin', '600 40px Josefin'].map(f => document.fonts.load(f, 'A£'))).catch(() => {});
+export const fonts = () => Promise.all(['700 40px Figtree', '800 40px Figtree', '900 40px Figtree', '700 40px Josefin', '600 40px Josefin'].map(f => document.fonts.load(f, 'A£'))).catch(() => {});
 export const model = (m: Mesh) => ({ geometry: m.geometry, material: m.material as Material });
 
 const make: MakeLook = async words => {
@@ -22,9 +22,9 @@ const make: MakeLook = async words => {
       const sun = new DirectionalLight('#f2f1ec', 2.2); sun.position.set(-7, 15, 6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 4, far: 32 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02; sun.shadow.radius = 3;
       scene.add(table, rim, top, decks, sun, new HemisphereLight('#dfe9ef', '#3b332c', 0.6));
     },
-    stand(i, jail) { if (BOARD[i].kind === 'jail') return jail ? place(i, 0.22, -0.22, 0.95, 0.95) : place(i, 0, 0.58, 1.4, 0.36); return i % 10 ? place(i, 0, 0.16, 0.94, 1.05) : place(i, 0, 0, 1.4, 1.4); },
+    stand: standAt,
     area: i => place(i, 0, 0, i % 10 ? 1 : CORNER, CORNER),
-    token(t) { const m = join(PIECES[t](words.tokens[t].color), { roughness: 0.35, metalness: 0.1 }); m.geometry.scale(0.6, 0.6, 0.6); const g = new Group(); g.add(m); return g; },
+    token(t) { const m = join(PIECES[t](words.tokens[t].color), { roughness: 0.35, metalness: 0.1 }); m.geometry.scale(0.5, 0.5, 0.5); const g = new Group(); g.add(m); return g; },
     site: (i, k) => place(i, k === 'hotel' ? 0 : (k - 1.5) * 0.234, -CORNER / 2 + BAR / 2, 0.2, 0.2),
     house: model(join(terrace(), { roughness: 0.6 })), hotel: model(join(mill(), { roughness: 0.6 })),
     marker: { geometry: new RoundedBoxGeometry(0.72, 0.07, 0.13, 2, 0.03), material: new MeshStandardMaterial({ roughness: 0.35 }) }, markerAt: i => place(i, 0, CORNER / 2 + 0.085, 0.72, 0.13, TOP + 0.03),

@@ -82,7 +82,7 @@ export class Table3D implements Stage {
     void physics().catch(() => {}); this.rest(true); this.gl.compile(scene, this.camera); requestAnimationFrame(this.tick);
   }
   touch() { this.dirty = 2; const t = this.turn, turned = Math.abs(t.around) + Math.abs(t.up) + Math.abs(t.far - 1) + Math.abs(t.x) + Math.abs(t.z) > 0.02; if (turned !== this.turned) { this.turned = turned; this.onturn(turned); } }
-  private turned = false;
+  private turned = false; private still = 0;
   info() { const t = [...this.times].sort((a, b) => a - b); return { calls: this.gl.info.render.calls, triangles: this.gl.info.render.triangles, scale: this.scale, mid: t[t.length >> 1], p95: t[Math.floor(t.length * 0.95)] }; }
   /** Straight to the end of everything that is moving, and of what follows, until `jump(false)`. */
   jump(on: boolean) { this.jumping = on; if (on) this.finish(); }
@@ -133,10 +133,12 @@ export class Table3D implements Stage {
     const w = (this.phone ? 4 : 2.6) * Math.max(1, Math.min(2, this.speed)); let off = 0;
     for (let i = 0; i < 5; i++) { for (let k = 0; k < 4; k++) { this.vel[i] += ((this.goal[i] - this.cur[i]) * w * w - this.vel[i] * 2 * w) * (dt / 4); this.cur[i] += this.vel[i] * (dt / 4); } off += Math.abs(this.goal[i] - this.cur[i]) + Math.abs(this.vel[i]); }
     if (off > 0.004) this.touch();
-    if (!this.dirty) return; this.dirty--;
+    // A living middle is drawn about 30 times a second, and its shadows stay as they are, which keeps it cheap.
+    this.still += gap; const lives = !!this.look.alive && this.motion === 'full' && !document.hidden && this.still > 30; if (lives) { this.look.alive!(Math.min(0.1, this.still / 1000)); this.still = 0; }
+    const moved = this.dirty > 0; if (!moved && !lives) return; if (moved) this.dirty--;
     if (gap < 400) { this.times.push(gap); if (this.times.length > 240) this.times.shift(); }
     const [x, z, far, around, up] = this.cur; this.aim(this.camera, x + this.turn.x, z + this.turn.z, far * this.turn.far, around + this.turn.around, MathUtils.clamp(up + this.turn.up, 0.25, 1.5));
-    this.gl.shadowMap.needsUpdate = true; this.gl.render(this.scene, this.camera); this.place();
+    this.gl.shadowMap.needsUpdate = moved; this.gl.render(this.scene, this.camera); this.place();
     // Too slow for this computer: draw fewer pixels, but never lose the shadows. A remote desktop shows about 30 pictures a second, which is not slow.
     this.slow = this.slow * 0.97 + (gap > 45 && gap < 400 ? 0.03 : 0); if (this.slow > 0.6 && this.scale > 0.6) { this.slow = 0; this.scale -= 0.13; const r = this.el.getBoundingClientRect(); this.gl.setPixelRatio(Math.min(devicePixelRatio, Math.sqrt(3.2e6 / (r.width * r.height)), 2) * this.scale); this.gl.setSize(r.width, r.height, false); }
   };

@@ -10,7 +10,7 @@ const words: Words = {
   spaces: [
     'Town', 'Harpurhey', 'The Divi', 'Gorton', 'Council Tax', 'Cornbrook', 'Longsight', 'Swear Down', 'Moston', 'Levenshulme',
     'Strangeways', 'Fallowfield', 'The Hum', 'Rusholme', 'Withington', 'Victoria', 'Chinatown', 'The Divi', 'Whitworth Street', 'Canal Street',
-    'Heaton Park', 'Oldham Street', 'Swear Down', 'Tib Street', 'Stevenson Square', 'Piccadilly Gardens', 'Castlefield', 'New Islington', 'The Rain', 'Ancoats',
+    'Heaton Park', 'Oldham Street', 'Swear Down', 'Tib Street', 'Stevenson Square', 'Piccadilly Gardens', 'Castlefield', 'Salford Quays', 'The Rain', 'Ancoats',
     'Nicked', 'West Didsbury', 'Didsbury', 'The Divi', 'Chorlton', 'St Peter\'s Square', 'Swear Down', 'Deansgate', 'Match Day Parking', 'King Street',
   ],
   groups: [

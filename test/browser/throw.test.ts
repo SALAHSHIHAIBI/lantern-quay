@@ -11,8 +11,8 @@ before(async () => { t = await open('dist-test/public', version, { think: 50 });
 after(async () => { await b?.close(); await t?.close(); });
 const hear = (p: Page) => { p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); return p; };
 const until = async (what: string, p: Page, js: string, ms = 20000) => { const end = Date.now() + ms; while (!(await p.evaluate(js).catch(() => false))) { if (Date.now() > end) assert.fail(`${what} (waited ${ms} ms)`); await new Promise(r => setTimeout(r, 40)); } };
-async function screen(code: string, seats: object[], init: Record<string, string> = {}) {
-  const g = await t.setUp(code, 'classic', seats, () => {}), c = await b.newContext({ viewport: { width: 1440, height: 900 } }), p = hear(await c.newPage()); await p.addInitScript((x: Record<string, string>) => { for (const k in x) localStorage.setItem(k, x[k]); (window as any).heard = []; }, { 'di-table': g.screen, ...init });
+async function screen(code: string, seats: object[], init: Record<string, string> = {}, design = 'classic') {
+  const g = await t.setUp(code, design, seats, () => {}), c = await b.newContext({ viewport: { width: 1440, height: 900 } }), p = hear(await c.newPage()); await p.addInitScript((x: Record<string, string>) => { for (const k in x) localStorage.setItem(k, x[k]); (window as any).heard = []; }, { 'di-table': g.screen, ...init });
   await p.goto(t.url); await until('the board', p, 'window.game.info()?.calls > 0 && window.game.idle()'); await p.evaluate('{ const bd = window.game.board(), was = bd.roll.bind(bd); bd.roll = (p, w, s, h) => { window.thrown = h; const at = bd.dice[0].position; window.path = []; const id = setInterval(() => window.path.push([at.x, at.y, at.z]), 30); return was(p, w, s, h).finally(() => clearInterval(id)); }; }'); return { p, c, g };
 }
 const height = (p: Page) => p.evaluate('window.game.board().dice[0].position.y') as Promise<number>;
@@ -42,8 +42,8 @@ test('a controller: flick the right stick and let go', async () => {
   await p.evaluate(`(async () => { const next = () => new Promise(r => requestAnimationFrame(r)); for (const [x, y] of [[0, -.4], [0, -.8], [0, -1], [0, -1], [0, -.4], [0, 0]]) { window.axes = [0, 0, x, y]; await next(); await next(); } })()`);
   await until('the throw', p, '!!window.thrown', 6000); const how = await p.evaluate('window.thrown') as { turn: number; speed: number }; assert.ok(Math.abs(how.turn) < 10 && how.speed > 10, JSON.stringify(how)); await until('one move', p, 'window.game.state().moves === 1'); await c.close();
 });
-test('hand-thrown dice always stop on the right numbers, whichever way and however hard', async () => {
-  const { p, c } = await screen('THWE', [{ kind: 'screen' }, { kind: 'bot' }]);
+for (const design of ['classic', 'manchester']) test(`hand-thrown dice always stop on the right numbers, whichever way and however hard, in ${design}`, async () => {
+  const { p, c } = await screen(design === 'classic' ? 'THWE' : 'THWM', [{ kind: 'screen' }, { kind: 'bot' }], {}, design);
   const wrong = await p.evaluate(async () => {
     const board = (window as any).game.board(), bad: string[] = []; board.speed = 60;
     for (let k = 0; k < 48; k++) {
