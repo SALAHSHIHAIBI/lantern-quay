@@ -187,3 +187,9 @@ test('pieces: the first to settle on one has it, and whoever was only handed it 
   assert.equal(await b.cmd({ c: 'token', seat: 1, token: 5 }), 'ok'); assert.deepEqual([...tv.view.room.settled!].sort(), [2, 5]); assert.equal(await b.cmd({ c: 'token', seat: 1, token: 8 }), 'token-taken'); assert.equal(await b.cmd({ c: 'token', seat: 0, token: 7 }), 'other-seat');
   assert.equal(await b.cmd({ c: 'remove', seat: 1 }), 'ok'); assert.deepEqual(tv.view.room.settled, [2]); await tv.cmd({ c: 'start' }); assert.deepEqual(tv.view.room.settled, [2]); await s.app.close();
 });
+test('joining and choosing are two steps, and the host goes from one to the other', async () => {
+  const s = await serve(), tv = await s.link(), a = await s.link(), h = await host(tv); await join1(a, h.code, 'Ann'); assert.equal(await tv.cmd({ c: 'choose', on: true }), 'few-seats');
+  await tv.cmd({ c: 'addBot', skill: 'easy' }); assert.equal(await a.cmd({ c: 'choose', on: true }), 'ask-host'); assert.equal(await tv.cmd({ c: 'choose', on: true }), 'ok'); await a.until(() => a.view.room.choosing); await a.cmd({ c: 'token', seat: 0, token: 5 });
+  assert.equal(await tv.cmd({ c: 'choose', on: false }), 'ok'); await a.until(() => !a.view.room.choosing); assert.deepEqual(tv.view.room.settled, [5]); const b = await s.link(); await join1(b, h.code, 'Ben'); await tv.cmd({ c: 'choose', on: true }); assert.equal(await tv.cmd({ c: 'start' }), 'ok');
+  await a.until(() => a.view.game); assert.equal(!!a.view.room.choosing, false); assert.equal(await tv.cmd({ c: 'choose', on: true }), 'started'); await tv.cmd({ c: 'lobby' }); await a.until(() => !a.view.game); assert.equal(!!a.view.room.choosing, false); await s.app.close();
+});

@@ -57,14 +57,18 @@ async function draw() {
   }
   show('lobby'); const full = v.seats.length >= 8;
   // Not redrawn with the rest, or the piece would jump out of the player's hand.
-  picker.motion = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'reduced' : 'full'; picker.update(words, v, v.you); useSounds(words);
+  const choosing = !!v.room.choosing; $('pick').hidden = !choosing; if (!choosing) picker.stop();
+  else picker.motion = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'reduced' : 'full';
+  if (choosing) picker.update(words, v, v.you); useSounds(words);
   const typing = document.activeElement?.id === 'rename' ? ($('rename') as HTMLInputElement).value : null;
-  $('rest').innerHTML = `<h1>${esc(words.title)}</h1><p>Table <b>${esc(v.code)}</b></p>${seatList(words, v, v.you, true)}
+  const few = v.seats.length < 2;
+  $('rest').innerHTML = choosing ? `${v.host ? `<div class="acts"><button class="main big" ${few ? 'disabled' : ''} data-c='{"c":"start"}'>Start the game</button><button data-c='{"c":"choose","on":false}'>Back to joining</button></div>` : '<p>The host starts the game when everyone has chosen.</p>'}`
+    : `<h1>You are in</h1><p>Table <b>${esc(v.code)}</b>. ${v.host ? 'Go on when everyone is here.' : 'When everyone is here, you choose your character.'}</p>${v.host ? `<div class="acts"><button class="main big" ${few ? 'disabled' : ''} data-c='{"c":"choose","on":true}'>${few ? 'Waiting for another player' : 'Choose characters'}</button></div>` : ''}${seatList(words, v, v.you, true)}
     <label class="field">Your name<input id="rename" maxlength="14" value="${esc(v.seats[v.you].name)}"></label>
-    ${v.host ? `<h3>Add a computer player</h3><div class="three">${(['easy', 'steady', 'sharp'] as const).map(k => `<button ${full ? 'disabled' : ''} data-c='{"c":"addBot","skill":"${k}"}'>${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>` : '<p>The host starts the game.</p>'}
-    <div class="acts">${v.host ? `<button class="main big" ${v.seats.length < 2 ? 'disabled' : ''} data-c='{"c":"start"}'>${v.seats.length < 2 ? 'Waiting for another player' : 'Start the game'}</button>` : ''}<button data-c='{"c":"remove","seat":${v.you}}'>Leave the table</button></div>`;
-  if (typing !== null) { $<HTMLInputElement>('rename').value = typing; $('rename').focus(); }
-  $<HTMLInputElement>('rename').onchange = e => cmd({ c: 'rename', seat: v.you, name: (e.target as HTMLInputElement).value });
+    ${v.host ? `<h3>Add a computer player</h3><div class="three">${(['easy', 'steady', 'sharp'] as const).map(k => `<button ${full ? 'disabled' : ''} data-c='{"c":"addBot","skill":"${k}"}'>${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div>` : ''}
+    <div class="acts"><button data-c='{"c":"remove","seat":${v.you}}'>Leave the table</button></div>`;
+  if (typing !== null && !choosing) { $<HTMLInputElement>('rename').value = typing; $('rename').focus(); }
+  if (!choosing) $<HTMLInputElement>('rename').onchange = e => cmd({ c: 'rename', seat: v.you, name: (e.target as HTMLInputElement).value });
 }
 document.addEventListener('click', e => {
   const b = (e.target as Element).closest<HTMLElement>('[data-c],[data-x],[data-admit],[data-refuse],[data-go]'); if (!b) return;

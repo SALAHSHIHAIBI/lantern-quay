@@ -14,7 +14,7 @@ body { --nav: 3.5rem; } .panel nav { height: var(--nav); flex: none; } .panel na
 #sheet { position: fixed; inset: 0; z-index: 12; background: var(--panel); padding: 1.6rem 1.2rem; display: grid; gap: 1rem; align-content: center; justify-items: center; text-align: center; }
 .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5em; }
 .cup { --s: 5.2em; min-height: 40dvh; align-content: center; gap: 2.6em 2.2em; padding: 1.4em 1em; }
-#rest > * + * { margin-top: 1rem; } #rest h1 { font-size: 1.6rem; } .stand { height: 27dvh; }
+#rest > * + * { margin-top: 1rem; } #rest h1 { font-size: 1.6rem; } .stand { height: 36dvh; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 #sheet { overflow: auto; }
 /* A phone on its side: everything a little lower, so that the dice and the buttons fit without scrolling. */

@@ -54,7 +54,7 @@ export class Lineup extends Picture {
   /** Hears when somebody lands, when a picture is taken, and when somebody has settled on a piece. */
   on: (what: 'land' | 'picture' | 'sure', token: number) => void = () => {};
   constructor(el: HTMLCanvasElement, look: CastLook) {
-    super(el, look); this.scene.background = new Color('#0d0b0a'); const key = new SpotLight('#ffe9c4', 260, 40, 0.75, 0.6, 2); key.position.set(0, 8, 8); key.target.position.set(0, 1, 0); key.castShadow = true; key.shadow.mapSize.set(2048, 1024); this.flash.position.set(0, 2.2, 6); this.scene.add(look.wall(), key, key.target, new AmbientLight('#ffffff', 0.25), this.flash);
+    super(el, look); this.scene.background = new Color('#0b1a14'); const key = new SpotLight('#ffe9c4', 260, 40, 0.75, 0.6, 2); key.position.set(0, 8, 8); key.target.position.set(0, 1, 0); key.castShadow = true; key.shadow.mapSize.set(2048, 1024); this.flash.position.set(0, 2.2, 6); this.scene.add(look.wall(), key, key.target, new AmbientLight('#ffffff', 0.25), this.flash);
   }
   protected frame() { const c = this.camera, wide = Math.max(4.2, this.n * 1.55 + 0.6), t = Math.tan((c.fov * Math.PI) / 360), far = Math.max(2.75 / 2 / t, wide / 2 / (t * c.aspect)) + 0.6; c.position.set(0, 1.5 + far * 0.06, far); c.lookAt(0, 1.36, 0); }
   update(list: Suspect[]) {

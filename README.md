@@ -35,7 +35,7 @@ The board is a solid table: dice are thrown over felt, each piece walks in its o
 
 ## Choosing who to be
 
-Everyone is handed a free piece as they join, so a game can start at once. Before it does, a player can swipe through the eight pieces, turn one round, tap it to see what it does, and lock it in, or press **Surprise me**. The first to lock in a piece has it. The big screen shows everyone who has joined in a line-up. Pieces have no powers: the characters are only for laughs.
+There are two steps before a game. First everyone joins: the big screen shows the code and who is in. When all are there, the host presses **Choose characters**, and the line-up takes the whole screen. On their phones, players swipe through the eight pieces, turn one round, tap it to see what it does, and lock it in, or press **Surprise me**. The first to lock in a piece has it. Everyone already has a free piece, so the host can start without waiting. Pieces have no powers: the characters are only for laughs.
 
 ## How it fits together
 | Folder | Job | May use |

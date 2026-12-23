@@ -22,6 +22,8 @@ export interface Room {
   pace?: Pace; trades?: Trades;
   /** Pieces somebody has settled on. The others were only handed out, so anyone may still take one. */
   settled?: number[];
+  /** Before a game: everyone is here, and now they choose their pieces. */
+  choosing?: boolean;
 }
 export const PACES = ['relaxed', 'brisk', 'fast'] as const;
 export type Pace = (typeof PACES)[number];
@@ -29,7 +31,7 @@ export const TRADES = ['stop', 'side'] as const;
 export type Trades = (typeof TRADES)[number];
 const OPEN: Room = { paused: '', asked: [] };
 /** Pauses or goes on, and keeps what the host has set. */
-const now = (r: Room, paused: Room['paused'] = ''): Room => ({ ...r, paused, asked: [] });
+const now = (r: Room, paused: Room['paused'] = ''): Room => ({ ...r, paused, asked: [], choosing: false });
 export const FORMAT = 1;
 export function upgrade(r: GameRecord): GameRecord {
   if (r.format > FORMAT) throw new Error(`Game ${r.id} was saved by a newer version`);
@@ -50,6 +52,8 @@ export class TableError extends Error {
 export type Command =
   | { c: 'addBot'; skill: Skill } | { c: 'addSeat'; name: string; pad: number } | { c: 'remove'; seat: number }
   | { c: 'token'; seat: number; token: number } | { c: 'rename'; seat: number; name: string } | { c: 'design'; id: string }
+  /** The host goes on from joining to choosing pieces, or back. */
+  | { c: 'choose'; on: boolean }
   | { c: 'start' } | { c: 'restart' } | { c: 'lobby' } | { c: 'reopen'; id: string } | { c: 'auto'; seat: number; on: boolean }
   /** The big screen takes over a player whose phone is away. */
   | { c: 'sit'; seat: number }
@@ -270,6 +274,10 @@ export class Table {
         case 'set': {
           hostOnly(); const pace = PACES.find(x => x === cmd.pace), trades = TRADES.find(x => x === cmd.trades); if (!pace && !trades) throw new TableError('unknown');
           return { to: { game: { ...g, room: { ...g.room, ...(pace && { pace }), ...(trades && { trades }) } } } };
+        }
+        case 'choose': {
+          inLobby(); hostOnly(); if (cmd.on && g.seats.length < 2) throw new TableError('few-seats');
+          return { to: { game: { ...g, room: { ...g.room, choosing: !!cmd.on } } } };
         }
         case 'start': inLobby(); hostOnly(); return this.begin(g);
         case 'restart': {

@@ -182,15 +182,27 @@ function render(v: View) {
 const focusFirst = (root: HTMLElement) => (root.querySelector<HTMLElement>('button.main:not(:disabled)') ?? root.querySelector<HTMLElement>('button:not(:disabled)'))?.focus({ preventScroll: true });
 const c = (x: Command) => `data-c="${esc(JSON.stringify(x))}"`;
 
+let earlier = false, offered = false;
+/** The second step: the line-up has the whole screen, and under it who has chosen. */
+function choice(v: View) {
+  const done = (s: View['seats'][number]) => !!v.room.settled?.includes(s.token), people = v.seats.filter(s => s.kind !== 'bot'), n = people.filter(done).length, all = n === people.length;
+  return `<div class="top"><h1>Choose your character</h1><p>${people.some(s => s.kind === 'phone') ? 'Swipe through them on your phone. ' : ''}First come, first served.</p></div><div class="setup foot"><ul class="who">${v.seats.map((s, i) => { const bot = s.kind === 'bot', here = mode === 'host' ? s.kind === 'screen' : i === v.you; return `<li class="${bot || done(s) ? 'done' : ''}">${badge(words, s.token)}<b>${esc(nameOf(words, s))}<small>${bot ? 'Computer' : done(s) ? 'Ready' : 'Choosing…'}</small></b>${here ? `<button data-k="pick${i}" data-pick="${i}" class="${done(s) ? '' : 'main'}">${done(s) ? 'Change' : 'Choose'}</button>` : ''}</li>`; }).join('')}</ul>
+    ${v.host ? `<div class="go"><button data-k="off" ${c({ c: 'choose', on: false })}>Back</button><button data-k="go" class="big ${all ? 'main' : ''}" ${v.seats.length < 2 ? 'disabled' : ''} ${c({ c: 'start' })}>${all ? 'Start the game' : 'Start without waiting'}</button></div>` : '<p>The host starts the game.</p>'}</div>`;
+}
 function lobby(v: View) {
   const el = $('lobby'), typing = document.activeElement?.id === 'name' ? (document.activeElement as HTMLInputElement).value : null, had = (document.activeElement as HTMLElement)?.dataset?.k, full = v.seats.length >= 8; el.hidden = false;
   void lineup(v); if (picking >= 0) { if (v.seats[picking] && !v.game) picker.update(words, v, picking); else closePick(); if (locking >= 0 && v.seats[picking]?.token === locking) { locking = -1; const p = picking; setTimeout(() => { if (picking === p) closePick(); }, 1100); } }
-  $('rest').innerHTML = `<div class="hello"><h1>${esc(words.title)}</h1><p>${esc(words.tagline)}</p><div class="invite">${qr(invite)}<div><small>Scan to play on your phone, or go to</small><b>${esc(location.host)}</b><small>and enter</small><strong>${esc(v.code)}</strong></div></div><p>Playing from different places? Send your friends this link. On a computer they see the board too.</p><button data-m="copy">Copy the link</button></div>
-    <div class="setup"><h2>Players</h2>${v.seats.length ? seatList(words, v, v.you) : '<p>Nobody is here yet. Two to eight can play.</p>'}
-    ${mode === 'host' && !full ? `<form class="line" data-f="me"><input id="name" maxlength="14" placeholder="Your name" aria-label="Your name" value="${esc(v.seats.some(s => s.kind === 'screen') ? '' : name)}"><button data-k="me">Play on this screen</button></form>` : ''}${v.host ? `<div class="adds">${(['easy', 'steady', 'sharp'] as const).map(k => `<button data-k="${k}" ${full ? 'disabled' : ''} ${c({ c: 'addBot', skill: k })}>Add computer<small>${k[0].toUpperCase() + k.slice(1)}</small></button>`).join('')}</div>` : ''}
-    ${v.host && designs.length > 1 ? `<h3>Design</h3><div class="adds">${designs.map(d => `<button data-k="d-${d}" class="${d === v.design ? 'on' : ''}" ${c({ c: 'design', id: d })}>${esc(d[0].toUpperCase() + d.slice(1))}</button>`).join('')}</div>` : ''}
-    ${v.host ? `<button data-k="go" class="main big" ${v.seats.length < 2 ? 'disabled' : ''} ${c({ c: 'start' })}>${v.seats.length < 2 ? 'Waiting for another player' : 'Start the game'}</button>` : '<p>The host starts the game.</p>'}
-    ${mode === 'host' && recent.length ? `<h3>Pick up an earlier game</h3>${recent.slice(0, 3).map(g => `<button data-k="${g.id}" class="old" ${c({ c: 'reopen', id: g.id })}>${g.seats.map(s => badge(words, s.token)).join('')}<span>${esc(g.seats.map(s => s.name || words.tokens[s.token].name).join(', '))}<small>${g.status === 'finished' ? 'Finished' : 'Stopped'} in round ${g.round}</small></span></button>`).join('')}` : ''}</div>`;
+  const few = v.seats.length < 2, choosing = !!v.room.choosing; el.classList.toggle('choosing', choosing);
+  $('rest').innerHTML = choosing ? choice(v) : `<div class="hello"><h1>${esc(words.title)}</h1><p>${esc(words.tagline)}</p><div class="invite">${qr(invite)}<div><small>Scan to play on your phone, or go to</small><b>${esc(location.host)}</b><small>and enter</small><strong>${esc(v.code)}</strong></div></div><button data-m="copy">Copy the link for friends elsewhere</button></div>
+    <div class="setup"><h2>Who is playing?</h2>${v.seats.length ? seatList(words, v, v.you, true) : '<p>Nobody is here yet. Two to eight can play.</p>'}
+    ${v.host ? `<button data-k="on" class="main big" ${few ? 'disabled' : ''} ${c({ c: 'choose', on: true })}>${few ? 'Waiting for another player' : 'Choose characters'}</button>` : '<p>When everyone is here, you choose your character.</p>'}
+    ${mode === 'host' && !full ? `<form class="line" data-f="me"><input id="name" maxlength="14" placeholder="Your name" aria-label="Your name" value="${esc(v.seats.some(s => s.kind === 'screen') ? '' : name)}"><button data-k="me">Play on this screen</button></form>` : ''}
+    ${v.host ? `<div class="adds"><span>Add a computer player</span>${(['easy', 'steady', 'sharp'] as const).map(k => `<button data-k="${k}" ${full ? 'disabled' : ''} ${c({ c: 'addBot', skill: k })}>${cap(k)}</button>`).join('')}</div>` : ''}
+    ${v.host && designs.length > 1 ? `<div class="adds"><span>Board</span>${designs.map(d => `<button data-k="d-${d}" class="${d === v.design ? 'on' : ''}" ${c({ c: 'design', id: d })}>${esc(cap(d))}</button>`).join('')}</div>` : ''}
+    ${mode === 'host' && recent.length ? `<button data-k="earlier" data-m="earlier" class="quiet">${earlier ? 'Hide earlier games' : 'Pick up an earlier game'}</button>${earlier ? recent.slice(0, 3).map(g => `<button data-k="${g.id}" class="old" ${c({ c: 'reopen', id: g.id })}>${g.seats.map(s => badge(words, s.token)).join('')}<span>${esc(g.seats.map(s => s.name || words.tokens[s.token].name).join(', '))}<small>${g.status === 'finished' ? 'Finished' : 'Stopped'} in round ${g.round}</small></span></button>`).join('') : ''}` : ''}</div>`;
+  // Alone on this screen, there is only one thing to do now, so the picker opens by itself.
+  const here = v.seats.flatMap((s, i) => (mode === 'host' ? s.kind === 'screen' : i === v.you) ? [i] : []); if (!choosing) offered = false;
+  else if (!offered && !v.game) { offered = true; if (mode !== 'watch' && here.length === 1 && (mode === 'guest' || !v.seats.some(s => s.kind === 'phone'))) openPick(here[0]); }
   if (typing !== null && $('name')) { ($('name') as HTMLInputElement).value = typing; $('name').focus(); } else if (!menuOpen && picking < 0) ([...el.querySelectorAll<HTMLElement>('[data-k]:not(:disabled)')].find(b => b.dataset.k === had) ?? el.querySelector<HTMLElement>('.main:not(:disabled)') ?? el.querySelector<HTMLElement>('.adds button'))?.focus({ preventScroll: true });
 }
 // ---- Who is who ----
@@ -200,12 +212,11 @@ function openPick(seat: number) { picking = seat; $('pick').hidden = false; pick
 function closePick() { picking = locking = -1; picker.stop(); $('pick').hidden = true; focusFirst(area()); }
 /** Everyone who has joined, against the wall. A design without characters has no line-up. */
 async function lineup(v: View) {
-  if (inside) return;
-  latest = v;
+  if (inside) return; latest = v; if (!v.room.choosing) { if (lined) endLineup(); return; }
   if (lined !== v.design) {
     endLineup(); lined = v.design; const url = designFile(v.design, 'scene.js');
     try {
-      const m = await import(url) as SceneModule; if (!m.cast || lined !== v.design) return; const [look, { Lineup }] = await Promise.all([m.cast(words), import('./three/cast.ts')]); if (lined !== v.design || line || latest.game) return;
+      const m = await import(url) as SceneModule; if (!m.cast || lined !== v.design) return; const [look, { Lineup }] = await Promise.all([m.cast(words), import('./three/cast.ts')]); if (lined !== v.design || line || latest.game || !latest.room.choosing) return;
       $('lobby').classList.add('lined'); line = new Lineup($('line').querySelector('canvas')!, look);
       line.on = (what, t) => { if (what === 'land') play('hit'); else if (what === 'picture') play('snap'); else { const cry = words.tokens[t].cry; if (cry) tune(cry); } };
     } catch (e) { console.error('No line-up', e); return; }
@@ -285,7 +296,7 @@ document.addEventListener('click', e => {
   else if (m === 'back') { sheet = ''; menu(); focusFirst($('menu')); }
   else if (m === 'private' || m === 'invite' || m === 'settings' || m === 'game') { sheet = m; menu(); focusFirst($('menu')); }
   else if (m === 'copyown') navigator.clipboard.writeText(own()).then(() => note('Private link copied'), () => note('Copying is not possible in this browser'));
-  else if (m === 'home') go('/'); else if (m === 'host') { store.set('table', ''); open('host'); } else if (m === 'watch') open('watch');
+  else if (m === 'earlier') { earlier = !earlier; lobby(view!); } else if (m === 'home') go('/'); else if (m === 'host') { store.set('table', ''); open('host'); } else if (m === 'watch') open('watch');
 });
 
 // ---- Controllers, remotes and keys ----

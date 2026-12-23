@@ -18,7 +18,7 @@ for (const design of designs) {
     errors.length = 0; const tv = watch(await b.newPage({ viewport: { width: 1920, height: 1080 } })), c = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), phone = watch(await c.newPage());
     await tv.goto(t.url); await tv.click('[data-m=host]'); await tv.waitForSelector('[data-k=easy]'); if (design !== 'classic') await tv.click(`[data-k=d-${design}]`); await tv.waitForFunction(d => (window as any).game.state()?.design === d, design);
     const code = await peek(tv, g => g.state().code); await phone.goto(`${t.url}/join/${code}`); await phone.fill('#name', 'Ann'); await phone.click('#join form button'); await phone.waitForSelector('#lobby .seats');
-    for (const k of ['easy', 'steady', 'sharp']) await tv.click(`[data-k=${k}]`); await tv.click('[data-k=go]:not(:disabled)'); await phone.waitForSelector('#panel:not([hidden])');
+    for (const k of ['easy', 'steady', 'sharp']) await tv.click(`[data-k=${k}]`); await tv.click('[data-k=on]:not(:disabled)'); await tv.click('[data-k=go]:not(:disabled)'); await phone.waitForSelector('#panel:not([hidden])');
     let pressed = 0;
     for (const end = Date.now() + 60000; (await peek(tv, g => g.state()?.moves ?? 0)) < 70 && Date.now() < end;) {
       const x = phone.locator('#panel:not(.busy) .body .acts:not(.stay) button:not(:disabled):not([data-id=call]):not(.warn)').first();
