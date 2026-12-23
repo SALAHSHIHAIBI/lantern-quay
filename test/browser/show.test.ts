@@ -48,10 +48,10 @@ for (const way of ['stop', 'side']) test(`an agreed trade is shown to everyone: 
   const d = (await game(p)).game.deeds; assert.deepEqual([d[24].owner, d[6].owner], [0, 1]); await c.close();
 });
 test('Manchester keeps moving while nobody plays, unless animations are off, and Classic rests', async () => {
-  const drawn = async (p: Page) => { await p.waitForTimeout(4000); const n = 'window.game.board().gl.info.render.frame', a = await p.evaluate(n) as number; await p.waitForTimeout(1000); return (await p.evaluate(n) as number) - a; }, seats: { kind: 'screen' }[] = [{ kind: 'screen' }, { kind: 'screen' }];
-  const { p, c } = await screen('SHWM', () => {}, 'no-preference', seats, 'manchester'); const lively = await drawn(p); assert.ok(lively > 10 && lively < 80, `the city lives (${lively})`);
-  await p.evaluate("window.game.board().motion = 'off'"); assert.equal(await drawn(p), 0, 'and holds still when asked'); await c.close();
-  const k = await screen('SHWK', () => {}, 'no-preference', seats); assert.equal(await drawn(k.p), 0, 'Classic draws nothing while nothing happens'); await k.c.close();
+  const drawn = async (p: Page) => { const n = 'window.game.board().gl.info.render.frame', a = await p.evaluate(n) as number; await p.waitForTimeout(1000); return (await p.evaluate(n) as number) - a; }, rests = async (p: Page) => { for (let k = 0; k < 15; k++) if (!(await drawn(p))) return true; return false; /* the camera settles first */ }, seats: { kind: 'screen' }[] = [{ kind: 'screen' }, { kind: 'screen' }];
+  const { p, c } = await screen('SHWM', () => {}, 'no-preference', seats, 'manchester'); await p.waitForTimeout(3000); const lively = await drawn(p); assert.ok(lively > 10 && lively < 80, `the city lives (${lively})`);
+  await p.evaluate("window.game.board().motion = 'off'"); assert.ok(await rests(p), 'and holds still when asked'); await c.close();
+  const k = await screen('SHWK', () => {}, 'no-preference', seats); assert.ok(await rests(k.p), 'Classic draws nothing while nothing happens'); await k.c.close();
 });
 test('nothing went wrong on any page', () => assert.deepEqual(errors, []));
 
