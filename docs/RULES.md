@@ -1,24 +1,23 @@
-# Lantern Quay rules
+# The rules
 
-The unusual cases, written down so the code has something to answer to. Section numbers match the tests in `test/rules.test.ts`. Prices and cards are in `src/engine/board.ts`.
+The classic property game, with UK amounts. This file covers what the code has to be exact about. Section numbers match the tests in `test/rules.test.ts`. Numbers are in `src/engine/board.ts`. Names and card wording belong to each design.
 
-1. **Determinism.** Seed + settings + names + the list of actions gives exactly the same game. Dice and cards come only from the generator stored in the game state.
-2. **Harbour Gate.** Sailing past or onto it pays 180, including when a Tide Bottle sends you. Drifting backwards never pays. The first captain is drawn at random, and each later seat starts with 40 more coins, because going first is an advantage.
-3. **Doubles.** Roll again after finishing the landing. The third double in one turn sends you to the Fog Bank without moving, and your turn is over once you press End turn.
-4. **Fog.** Before rolling you may pay the pilot 60 or fire a flare, then roll as normal. Or try for a double: a double frees you and moves you, with no extra roll. After the third miss you must pay 60 and then move by that roll. If you are short, you raise the money first and still move. You collect tolls while in the fog. Landing on Fog Bank normally does nothing.
-5. **Lanterns.** Own the whole district, none of it pawned. Levels within a district may differ by one at most, both when adding and when selling. Lights sell for half price.
-6. **Limited supply.** 24 lanterns and 7 beacons for everyone. A beacon is the fourth level and returns 3 lanterns to the stock. Turning a beacon back needs 3 lanterns in stock. If there are fewer, you can only sell every light in the district at once, for the same half price.
-7. **Pawning.** Pays half the price. Pawned deeds earn no toll but still count towards owning the district. No light may stand anywhere in the district. Redeeming costs the pawn value plus 10%, rounded up. A pawned deed can be traded and stays pawned, with no fee.
-8. **Auctions.** If you refuse a deed it goes to auction, starting with the next captain. Bids rise by 10 or more, go round in turn, and cannot exceed the coins you hold. Once you drop out you stay out. The captain who refused may bid. No bids means it stays for sale.
-9. **Trades.** On your own turn, up to three offers. Coins, deeds and flares can be swapped, and both sides must give something. Deeds in a district with lights cannot be traded.
-10. **The tide.** Every few rounds all tolls rise by a further 25%. This is the main thing that stops a game dragging.
-11. **Night Fair purse (house rule, on by default).** Dues, fees and card fines collect there. Whoever lands there takes it all.
-12. **Debts.** If you cannot pay but could by selling and pawning, the game waits for you. If even that is not enough you run aground: lights are sold at half price, and your coins, deeds and flares go to the captain you owed. If you owed the harbour, the deeds go back on sale. A card that charges several captains settles them one at a time.
-13. **Ending.** Last captain afloat, or the largest fortune at the round limit, or at the end of the round in which someone reaches the target. Fortune is coins, deeds at price (half if pawned) and lights at cost. Ties go to whoever holds more coins.
-
-| Length | Rounds | Tide rises every | Free deeds |
-|---|---|---|---|
-| Quick | 12 | 3 | 2 |
-| Standard | 20 | 4 | 1 |
-| Fortune race | up to 30, or first to 4,000 | 4 | 1 |
-| Last afloat | no limit | 5 | 0 |
+1. **Repeatable.** The number of players, a seed and the list of actions give exactly the same game. Dice and card order come only from the generator stored in the game state.
+2. **Start.** Two to eight players start on Go with £1,500. The bank holds 28 deeds, 32 houses and 12 hotels. The first player is drawn at random, which gives everyone the same chance as rolling for it.
+3. **Go.** Landing on it or passing it pays £200, including when a card sends you. Going back never pays.
+4. **Doubles.** Finish the landing, then roll again. The third double in a turn sends you to jail without moving.
+5. **Jail.** Before rolling you may pay £50 or use a card, then play as normal. Or try for a double: it frees you and moves you, with no extra roll. After the third miss you pay £50 and move by that roll. You still collect rent, build and trade in jail. Landing on the jail space by a normal roll is just visiting.
+6. **Buying.** A deed the bank owns can be bought at its price by whoever lands on it.
+7. **Auctions.** If it is not bought, it is auctioned. Anyone may bid, including the player who declined. Bidding starts at £10 and rises by £1 or more. It goes round in turn, and a new bid lets players who passed back in. With no bids, the bank keeps the deed.
+8. **Rent.** Charged automatically, so nobody can miss it. An empty street earns double when its owner has the whole colour group, even if another deed in the group is mortgaged. Stations earn £25, £50, £100 or £200, and utilities 4 or 10 times the dice.
+9. **Taxes and parking.** Income Tax is £200 and Super Tax is £100, paid to the bank. Free Parking does nothing.
+10. **Cards.** Two decks of 16. A used card goes to the bottom of its deck. A get-out-of-jail card can be kept or traded, and goes to the bottom once used. "Next station" pays double rent, and "next utility" ten times a new throw.
+11. **Building.** You need the whole group with nothing mortgaged. Build evenly: four houses each, then a hotel. You can build on your turn before or after rolling, or between turns (16).
+12. **Selling buildings.** Half price, evenly. Breaking a hotel needs four houses in the bank. With fewer, you can bring the whole group down at once to as many houses as the bank can supply.
+13. **Shortages.** If players want more houses or hotels than the bank has, the building is auctioned between those who want it. The others are asked first.
+14. **Mortgages.** Pay out half the price. The deed earns no rent. Lifting costs the same plus 10%, rounded up to a whole pound. No building may stand in the group.
+15. **Trades.** Money, deeds and jail cards. Both sides must give something, and no building may stand in a traded group. The new owner of a mortgaged deed pays 10% at once, or lifts the mortgage. If they only pay the 10%, lifting later costs another 10%.
+16. **Between turns.** Any player can ask for time to build or trade. They get it before the next roll, once for each turn.
+17. **Debts.** If you cannot pay, the game waits while you sell, mortgage or trade. A trade must raise enough to pay. You can only give up when the bank could not give you enough.
+18. **Bankruptcy.** Buildings are sold at half price. If you owed a player, they get your money, deeds and cards, and settle the 10% on mortgaged deeds. If you owed the bank, your mortgages are cancelled and each deed is auctioned.
+19. **Winning.** The last player who is not bankrupt wins. There is no time limit and no house rule.

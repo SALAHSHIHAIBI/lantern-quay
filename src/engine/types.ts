@@ -1,12 +1,25 @@
+/** Everything the rules know about a player. Names and looks belong to the table and the design. */
 export interface Player {
-  name: string; cash: number; pos: number; out: boolean;
+  cash: number; pos: number; out: boolean;
   jail: boolean; tries: number;
   /** Get-out-of-jail cards held, by the deck each came from. */
   passes: number[];
 }
 export interface Deed { owner: number; level: number; mortgaged: boolean } // owner -1 = the bank
 export interface Side { cash: number; deeds: number[]; passes: number }
-export interface Debt { from: number; to: number; amount: number; why: string } // to -1 = the bank
+/** What a payment is for. `space` says where, for rent, tax and mortgages. */
+export const WHYS = ['go', 'fine', 'rent', 'tax', 'card', 'repairs', 'mortgage'] as const;
+export type Why = (typeof WHYS)[number];
+export interface Debt { from: number; to: number; amount: number; why: Why; space?: number } // to -1 = the bank
+/** Why an action was refused. Each design supplies a sentence for every one. */
+export const REFUSALS = [
+  'player-count', 'unknown', 'over', 'out', 'not-turn', 'not-now', 'already-turn', 'already-next', 'no-money', 'no-pass', 'bid-low',
+  'not-owner', 'streets-only', 'need-group', 'group-mortgaged', 'has-hotel', 'build-evenly', 'no-houses', 'no-hotels', 'cannot-place',
+  'already-mortgaged', 'not-mortgaged', 'sell-first', 'nothing-to-sell', 'sell-evenly', 'few-houses', 'sell-singly', 'no-group', 'can-raise',
+  'pick-player', 'bad-offer', 'both-give', 'trade-buildings', 'trade-short',
+  'give-cash', 'get-cash', 'give-pass', 'get-pass', 'give-deed', 'get-deed', 'give-interest', 'get-interest',
+] as const;
+export type Refusal = (typeof REFUSALS)[number];
 export type Lot = 'deed' | 'house' | 'hotel';
 export type Phase =
   | { k: 'roll' } | { k: 'manage' } | { k: 'debt' }
@@ -21,7 +34,7 @@ export type Phase =
   | { k: 'trade'; from: number; to: number; give: Side; get: Side }
   /** A mortgaged deed has changed hands: pay 10% now, or lift the mortgage. */
   | { k: 'transfer'; act: number; space: number }
-  | { k: 'over'; winner: number; reason: string };
+  | { k: 'over'; winner: number };
 export interface State {
   rng: number; players: Player[]; deeds: Record<number, Deed>;
   decks: number[][]; houses: number; hotels: number;
@@ -46,8 +59,8 @@ export type Event =
   | { e: 'dice'; p: number; dice: [number, number]; double: boolean }
   | { e: 'move'; p: number; from: number; to: number; how: 'walk' | 'back' | 'jail' }
   | { e: 'card'; p: number; deck: number; card: number }
-  | { e: 'pay'; from: number; to: number; amount: number; why: string }
-  | { e: 'owe'; p: number; amount: number; why: string }
+  | { e: 'pay'; from: number; to: number; amount: number; why: Why; space?: number }
+  | { e: 'owe'; p: number; amount: number; why: Why; space?: number }
   | { e: 'deed'; p: number; space: number; price: number; how: 'bought' | 'auction' }
   | { e: 'auction'; lot: Lot; space: number } | { e: 'bid'; p: number; amount: number } | { e: 'pass'; p: number } | { e: 'unsold'; lot: Lot; space: number }
   | { e: 'claim'; p: number; lot: Lot } | { e: 'want'; p: number; lot: Lot } | { e: 'won'; p: number; lot: Lot; price: number }
@@ -55,4 +68,4 @@ export type Event =
   | { e: 'strip'; p: number; group: number }
   | { e: 'offer' | 'traded' | 'refused'; from: number; to: number }
   | { e: 'free'; p: number; how: 'doubles' | 'fine' | 'card' } | { e: 'stay'; p: number }
-  | { e: 'out'; p: number; to: number } | { e: 'over'; winner: number; reason: string };
+  | { e: 'out'; p: number; to: number } | { e: 'over'; winner: number };

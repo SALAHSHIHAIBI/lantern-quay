@@ -1,20 +1,23 @@
-// Rules only. No clock, no Math.random, no DOM, no network.
-// apply() never changes the state it is given, so (seed, names, actions) replays a whole game.
+// Rules only. No clock, no Math.random, no DOM, no network, and no words: people read the design's wording for these codes.
+// apply() never changes the state it is given, so (players, seed, actions) replays a whole game.
 import {
   BOARD, CARDS, GO_PAY, GROUPS, HOTEL, HOTELS, HOUSES, JAIL, JAIL_FEE, MAX_PLAYERS, N, PASS_CARD, START_CASH, STATION_RENT, UTILITY_MULT,
   groupSpaces, priceOf, streetRent,
 } from './board.ts';
 import { int, shuffle } from './rng.ts';
-import type { Action, Event, Lot, Side, State } from './types.ts';
+import type { Action, Event, Lot, Refusal, Side, State } from './types.ts';
 
-export class RuleError extends Error {}
+export class RuleError extends Error {
+  readonly code: Refusal;
+  constructor(code: Refusal) { super(code); this.code = code; }
+}
 export const BID_START = 10;
 
-export function newGame(names: string[], seed: number): State {
-  if (names.length < 2 || names.length > MAX_PLAYERS) throw new RuleError(`The game needs 2 to ${MAX_PLAYERS} players`);
+export function newGame(count: number, seed: number): State {
+  if (!Number.isInteger(count) || count < 2 || count > MAX_PLAYERS) throw new RuleError('player-count');
   const s: State = {
     rng: seed >>> 0,
-    players: names.map(name => ({ name, cash: START_CASH, pos: 0, out: false, jail: false, tries: 0, passes: [] })),
+    players: Array.from({ length: count }, () => ({ cash: START_CASH, pos: 0, out: false, jail: false, tries: 0, passes: [] })),
     deeds: {}, decks: [], houses: HOUSES, hotels: HOTELS,
     round: 1, turn: 0, doubles: 0, again: false, dice: [1, 1], offers: 0, debts: [], moveAfter: 0,
     transfers: [], sales: [], calls: [], called: [], back: null, phase: { k: 'roll' },
@@ -22,7 +25,7 @@ export function newGame(names: string[], seed: number): State {
   BOARD.forEach((_, i) => { if (priceOf(i)) s.deeds[i] = { owner: -1, level: 0, mortgaged: false }; });
   s.decks = CARDS.map(d => shuffle(s, d.map((_, i) => i)));
   // Everyone rolling for the highest total, with ties rolled again, gives each player the same chance.
-  s.turn = int(s, names.length);
+  s.turn = int(s, count);
   return s;
 }
 
@@ -70,15 +73,15 @@ export function actor(s: State): number {
 }
 
 /** Why a building cannot go here, leaving aside money and whose turn it is. */
-function siteError(s: State, p: number, i: number): string | null {
+function siteError(s: State, p: number, i: number): Refusal | null {
   const d = s.deeds[i], g = groupOf(i);
-  if (!d || d.owner !== p) return 'You do not own that';
-  if (g < 0) return 'You can only build on streets';
+  if (!d || d.owner !== p) return 'not-owner';
+  if (g < 0) return 'streets-only';
   const all = groupSpaces(g).map(j => s.deeds[j]);
-  if (!all.every(x => x.owner === p)) return 'Own the whole colour group first';
-  if (all.some(x => x.mortgaged)) return 'Lift the mortgages in this group first';
-  if (d.level >= HOTEL) return 'Already has a hotel';
-  return all.some(x => x.level < d.level) ? 'Build evenly across the group' : null;
+  if (!all.every(x => x.owner === p)) return 'need-group';
+  if (all.some(x => x.mortgaged)) return 'group-mortgaged';
+  if (d.level >= HOTEL) return 'has-hotel';
+  return all.some(x => x.level < d.level) ? 'build-evenly' : null;
 }
 const lotAt = (s: State, i: number): Lot => (s.deeds[i].level === HOTEL - 1 ? 'hotel' : 'house');
 export const sites = (s: State, p: number, lot: Lot) => deedsOf(s, p).filter(i => siteError(s, p, i) === null && lotAt(s, i) === lot);
@@ -92,102 +95,103 @@ function demand(s: State, p: number, lot: Lot): number {
 }
 
 const isInt = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n);
-function sideError(s: State, p: number, side: Side): string | null {
-  if (!side || !isInt(side.cash) || side.cash < 0 || !isInt(side.passes) || side.passes < 0 || !Array.isArray(side.deeds)) return 'That offer is not valid';
+function sideError(s: State, p: number, side: Side, which: 'give' | 'get'): Refusal | null {
+  if (!side || !isInt(side.cash) || side.cash < 0 || !isInt(side.passes) || side.passes < 0 || !Array.isArray(side.deeds)) return 'bad-offer';
   const who = s.players[p];
-  if (side.cash > who.cash) return `${who.name} does not have that much`;
-  if (side.passes > who.passes.length) return `${who.name} does not have that card`;
-  if (new Set(side.deeds).size !== side.deeds.length) return 'That offer is not valid';
+  if (side.cash > who.cash) return `${which}-cash`;
+  if (side.passes > who.passes.length) return `${which}-pass`;
+  if (new Set(side.deeds).size !== side.deeds.length) return 'bad-offer';
   for (const i of side.deeds) {
-    if (!isInt(i) || s.deeds[i]?.owner !== p) return `${who.name} does not own that`;
-    if (groupBuilt(s, i)) return 'Sell the buildings in that group before trading it';
+    if (!isInt(i) || s.deeds[i]?.owner !== p) return `${which}-deed`;
+    if (groupBuilt(s, i)) return 'trade-buildings';
   }
   return null;
 }
-function tradeError(s: State, from: number, to: number, give: Side, get: Side): string | null {
-  const err = sideError(s, from, give) ?? sideError(s, to, get);
+function tradeError(s: State, from: number, to: number, give: Side, get: Side): Refusal | null {
+  const err = sideError(s, from, give, 'give') ?? sideError(s, to, get, 'get');
   if (err) return err;
   const empty = (x: Side) => !x.cash && !x.passes && !x.deeds.length;
-  if (empty(give) || empty(get)) return 'Both players must give something';
+  if (empty(give) || empty(get)) return 'both-give';
   const due = (x: Side) => x.deeds.reduce((t, i) => t + (s.deeds[i].mortgaged ? interest(i) : 0), 0);
-  for (const [p, out, inn] of [[from, give, get], [to, get, give]] as const)
-    if (s.players[p].cash - out.cash + inn.cash < due(inn)) return `${s.players[p].name} could not pay the 10% due on the mortgaged deeds`;
+  for (const [p, out, inn, which] of [[from, give, get, 'give'], [to, get, give, 'get']] as const)
+    if (s.players[p].cash - out.cash + inn.cash < due(inn)) return `${which}-interest`;
   const owed = s.debts[0];
   if (owed?.from === from) {
     // Someone raising money may deal, but only if the deal lets them pay in full.
     const after: State = JSON.parse(JSON.stringify(s)); hand(after, from, to, give); hand(after, to, from, get);
-    if (raisable(after, from) - due(get) < owed.amount) return 'That would not raise enough to pay what you owe';
+    if (raisable(after, from) - due(get) < owed.amount) return 'trade-short';
   }
   return null;
 }
 
 const OWN_TIME = ['roll', 'manage', 'between'];
 /** Why an action is not allowed right now, or null if it is. Every rule check lives here. */
-export function check(s: State, p: number, a: Action): string | null {
+export function check(s: State, p: number, a: Action): Refusal | null {
   const ph = s.phase, k = ph.k;
-  if (k === 'over') return 'The game has finished';
+  if (k === 'over') return 'over';
   const me = s.players[p];
   if (a?.t === 'call') {
-    if (!me || me.out) return 'You are out of the game';
-    if (p === s.turn) return 'It is your turn already';
-    return s.calls.includes(p) || (k === 'between' && ph.act === p) ? 'You are next' : null;
+    if (!me || me.out) return 'out';
+    if (p === s.turn) return 'already-turn';
+    // One go between each pair of turns, so nobody can hold the next roll up for ever.
+    return s.calls.includes(p) || (k === 'between' && s.called.includes(p)) ? 'already-next' : null;
   }
-  if (p !== actor(s)) return 'It is not your turn';
-  const wrong = 'You cannot do that now';
+  if (p !== actor(s)) return 'not-turn';
+  const wrong = 'not-now';
   switch (a?.t) {
     case 'roll': return k === 'roll' ? null : wrong;
-    case 'payFine': return k !== 'roll' || !me.jail ? wrong : me.cash < JAIL_FEE ? 'You need more money' : null;
-    case 'usePass': return k !== 'roll' || !me.jail ? wrong : me.passes.length ? null : 'You have no card for that';
-    case 'buy': return ph.k !== 'buy' ? wrong : me.cash < priceOf(ph.space) ? 'You need more money' : null;
+    case 'payFine': return k !== 'roll' || !me.jail ? wrong : me.cash < JAIL_FEE ? 'no-money' : null;
+    case 'usePass': return k !== 'roll' || !me.jail ? wrong : me.passes.length ? null : 'no-pass';
+    case 'buy': return ph.k !== 'buy' ? wrong : me.cash < priceOf(ph.space) ? 'no-money' : null;
     case 'decline': return k === 'buy' ? null : wrong;
     case 'bid':
       if (ph.k !== 'auction') return wrong;
-      if (!isInt(a.amount) || a.amount < minBid(ph.bid)) return `Bid at least £${minBid(ph.bid)}`;
-      return a.amount > me.cash ? 'You need more money' : null;
+      if (!isInt(a.amount) || a.amount < minBid(ph.bid)) return 'bid-low';
+      return a.amount > me.cash ? 'no-money' : null;
     case 'pass': return k === 'auction' ? null : wrong;
     case 'want': case 'skip': return k === 'claim' ? null : wrong;
-    case 'place': return ph.k !== 'place' ? wrong : sites(s, p, ph.lot).includes(a.space) ? null : 'You cannot build it there';
+    case 'place': return ph.k !== 'place' ? wrong : sites(s, p, ph.lot).includes(a.space) ? null : 'cannot-place';
     case 'accept': return ph.k !== 'trade' ? wrong : tradeError(s, ph.from, ph.to, ph.give, ph.get);
     case 'reject': return k === 'trade' ? null : wrong;
     case 'keep': return k === 'transfer' ? null : wrong;
-    case 'lift': return ph.k !== 'transfer' ? wrong : me.cash < unmortgageCost(ph.space) ? 'You need more money' : null;
+    case 'lift': return ph.k !== 'transfer' ? wrong : me.cash < unmortgageCost(ph.space) ? 'no-money' : null;
     case 'endTurn': return k === 'manage' ? null : wrong;
     case 'done': return k === 'between' ? null : wrong;
-    case 'giveUp': return k !== 'debt' ? wrong : raisable(s, p) >= s.debts[0].amount ? 'You can still raise the money' : null;
+    case 'giveUp': return k !== 'debt' ? wrong : raisable(s, p) >= s.debts[0].amount ? 'can-raise' : null;
     case 'build': {
       if (!OWN_TIME.includes(k)) return wrong;
       const err = siteError(s, p, a.space);
       if (err) return err;
       const lot = lotAt(s, a.space);
-      if (lotStock(s, lot) < 1) return `The bank has no ${lot}s left`;
-      return me.cash < houseCost(a.space) ? 'You need more money' : null;
+      if (lotStock(s, lot) < 1) return lot === 'hotel' ? 'no-hotels' : 'no-houses';
+      return me.cash < houseCost(a.space) ? 'no-money' : null;
     }
     case 'unmortgage': {
       if (!OWN_TIME.includes(k)) return wrong;
       const d = s.deeds[a.space];
-      if (!d || d.owner !== p) return 'You do not own that';
-      if (!d.mortgaged) return 'It is not mortgaged';
-      return me.cash < unmortgageCost(a.space) ? 'You need more money' : null;
+      if (!d || d.owner !== p) return 'not-owner';
+      if (!d.mortgaged) return 'not-mortgaged';
+      return me.cash < unmortgageCost(a.space) ? 'no-money' : null;
     }
     case 'sell': case 'mortgage': case 'strip': {
       if (!OWN_TIME.includes(k) && k !== 'buy' && k !== 'debt' && !(ph.k === 'auction' && ph.lot === 'deed')) return wrong;
       if (a.t === 'strip') {
-        if (!isInt(a.group) || !GROUPS[a.group]) return 'No such group';
+        if (!isInt(a.group) || !GROUPS[a.group]) return 'no-group';
         const all = groupSpaces(a.group).map(i => s.deeds[i]);
-        return all[0].owner !== p || !all.some(d => d.level === HOTEL) || s.houses >= HOTEL - 1 ? 'Sell these one at a time' : null;
+        return all[0].owner !== p || !all.some(d => d.level === HOTEL) || s.houses >= HOTEL - 1 ? 'sell-singly' : null;
       }
       const d = s.deeds[a.space];
-      if (!d || d.owner !== p) return 'You do not own that';
-      if (a.t === 'mortgage') return d.mortgaged ? 'Already mortgaged' : groupBuilt(s, a.space) ? 'Sell the buildings in that group first' : null;
-      if (d.level < 1) return 'Nothing to sell here';
-      if (groupSpaces(groupOf(a.space)).some(i => s.deeds[i].level > d.level)) return 'Sell evenly across the group';
-      return d.level === HOTEL && s.houses < HOTEL - 1 ? 'The bank has too few houses to swap for this hotel' : null;
+      if (!d || d.owner !== p) return 'not-owner';
+      if (a.t === 'mortgage') return d.mortgaged ? 'already-mortgaged' : groupBuilt(s, a.space) ? 'sell-first' : null;
+      if (d.level < 1) return 'nothing-to-sell';
+      if (groupSpaces(groupOf(a.space)).some(i => s.deeds[i].level > d.level)) return 'sell-evenly';
+      return d.level === HOTEL && s.houses < HOTEL - 1 ? 'few-houses' : null;
     }
     case 'offer':
       if (!OWN_TIME.includes(k) && k !== 'buy' && k !== 'debt') return wrong;
-      if (!isInt(a.to) || a.to === p || !s.players[a.to] || s.players[a.to].out) return 'Pick another player';
+      if (!isInt(a.to) || a.to === p || !s.players[a.to] || s.players[a.to].out) return 'pick-player';
       return tradeError(s, p, a.to, a.give, a.get);
-    default: return 'Unknown action';
+    default: return 'unknown';
   }
 }
 
@@ -220,7 +224,7 @@ export function apply(prev: State, p: number, a: Action): { state: State; events
     case 'roll': roll(s, ev); break;
     case 'payFine':
       me.cash -= JAIL_FEE; me.jail = false; me.tries = 0;
-      ev.push({ e: 'pay', from: p, to: -1, amount: JAIL_FEE, why: 'the jail fine' }, { e: 'free', p, how: 'fine' }); break;
+      ev.push({ e: 'pay', from: p, to: -1, amount: JAIL_FEE, why: 'fine' }, { e: 'free', p, how: 'fine' }); break;
     case 'usePass': returnPass(s, me.passes.shift()!); me.jail = false; me.tries = 0; ev.push({ e: 'free', p, how: 'card' }); break;
     case 'buy': {
       const { space } = ph as { space: number };
@@ -277,7 +281,7 @@ export function apply(prev: State, p: number, a: Action): { state: State; events
     }
     case 'keep': case 'lift': {
       const { space } = s.transfers.shift()!;
-      if (a.t === 'keep') s.debts.unshift({ from: p, to: -1, amount: interest(space), why: `the mortgage on ${BOARD[space].name}` });
+      if (a.t === 'keep') s.debts.unshift({ from: p, to: -1, amount: interest(space), why: 'mortgage', space });
       else { s.deeds[space].mortgaged = false; me.cash -= unmortgageCost(space); ev.push({ e: 'unmortgage', p, space }); }
       proceed(s, ev); break;
     }
@@ -328,7 +332,7 @@ function roll(s: State, ev: Event[]) {
     if (++me.tries < 3) { ev.push({ e: 'stay', p }); s.phase = { k: 'manage' }; return; }
     // Third miss: the fine must be paid, and only then does the token move.
     me.jail = false; me.tries = 0; ev.push({ e: 'free', p, how: 'fine' });
-    s.moveAfter = sum; s.debts.push({ from: p, to: -1, amount: JAIL_FEE, why: 'the jail fine' }); proceed(s, ev); return;
+    s.moveAfter = sum; s.debts.push({ from: p, to: -1, amount: JAIL_FEE, why: 'fine' }); proceed(s, ev); return;
   }
   if (double && ++s.doubles === 3) { toJail(s, ev); proceed(s, ev); return; }
   s.again = double;
@@ -343,7 +347,7 @@ function walk(s: State, ev: Event[], steps: number, card = false) {
   const me = s.players[s.turn], from = me.pos;
   me.pos = (from + steps) % N;
   ev.push({ e: 'move', p: s.turn, from, to: me.pos, how: 'walk' });
-  if (from + steps >= N) { me.cash += GO_PAY; ev.push({ e: 'pay', from: -1, to: s.turn, amount: GO_PAY, why: 'Go' }); }
+  if (from + steps >= N) { me.cash += GO_PAY; ev.push({ e: 'pay', from: -1, to: s.turn, amount: GO_PAY, why: 'go' }); }
   land(s, ev, card);
 }
 /** `card` is true when a "next station" or "next utility" card brought the player here. */
@@ -357,18 +361,18 @@ function land(s: State, ev: Event[], card = false) {
         s.dice = throwDice(s); ev.push({ e: 'dice', p, dice: s.dice, double: false });
         due = 10 * (s.dice[0] + s.dice[1]);
       } else due = rent(s, me.pos) * (card ? 2 : 1);
-      s.debts.push({ from: p, to: d.owner, amount: due, why: `rent at ${b.name}` });
+      s.debts.push({ from: p, to: d.owner, amount: due, why: 'rent', space: me.pos });
     }
-  } else if (b.kind === 'tax') s.debts.push({ from: p, to: -1, amount: b.amount, why: b.name });
+  } else if (b.kind === 'tax') s.debts.push({ from: p, to: -1, amount: b.amount, why: 'tax', space: me.pos });
   else if (b.kind === 'gotojail') toJail(s, ev);
   else if (b.kind === 'card') { drawCard(s, ev, b.deck); return; }
   proceed(s, ev);
 }
 function drawCard(s: State, ev: Event[], deck: number) {
-  const p = s.turn, me = s.players[p], id = s.decks[deck].shift()!, fx = CARDS[deck][id].fx;
+  const p = s.turn, me = s.players[p], id = s.decks[deck].shift()!, fx = CARDS[deck][id];
   if (fx.k === 'pass') me.passes.push(deck); else s.decks[deck].push(id);
   ev.push({ e: 'card', p, deck, card: id });
-  const others = alive(s).filter(i => i !== p), why = 'a card';
+  const others = alive(s).filter(i => i !== p), why = 'card';
   switch (fx.k) {
     case 'goto': walk(s, ev, (fx.to - me.pos + N) % N); return;
     case 'station': case 'utility': { let n = 1; while (BOARD[(me.pos + n) % N].kind !== fx.k) n++; walk(s, ev, n, true); return; }
@@ -396,12 +400,12 @@ function proceed(s: State, ev: Event[]) {
   while (s.debts.length) {
     const d = s.debts[0], from = s.players[d.from];
     if (from.cash < d.amount) {
-      if (s.phase.k !== 'debt') ev.push({ e: 'owe', p: d.from, amount: d.amount, why: d.why });
+      if (s.phase.k !== 'debt') ev.push({ e: 'owe', p: d.from, amount: d.amount, why: d.why, space: d.space });
       s.phase = { k: 'debt' }; return;
     }
     from.cash -= d.amount;
     if (d.to >= 0) s.players[d.to].cash += d.amount;
-    ev.push({ e: 'pay', from: d.from, to: d.to, amount: d.amount, why: d.why });
+    ev.push({ e: 'pay', from: d.from, to: d.to, amount: d.amount, why: d.why, space: d.space });
     s.debts.shift();
   }
   if (s.transfers.length) { const { p, space } = s.transfers[0]; s.phase = { k: 'transfer', act: p, space }; return; }
@@ -431,8 +435,7 @@ function bankrupt(s: State, ev: Event[]) {
   const left = alive(s);
   if (left.length < 2) {
     Object.assign(s, { debts: [], transfers: [], sales: [], calls: [], back: null });
-    const reason = 'Everyone else is bankrupt';
-    s.phase = { k: 'over', winner: left[0], reason }; ev.push({ e: 'over', winner: left[0], reason });
+    s.phase = { k: 'over', winner: left[0] }; ev.push({ e: 'over', winner: left[0] });
   }
 }
 
