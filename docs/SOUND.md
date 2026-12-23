@@ -7,7 +7,7 @@ Sound belongs to a design. Today a design lists short notes in `words.ts`, and `
 | Name | When | Called from |
 |---|---|---|
 | `turn` | Someone's turn starts | `screen.ts`, `showEvent` |
-| `shake` | Dice rattle in the hand, about six times a throw | `table3d.ts`, `roll` |
+| `shake` | Dice rattle in the hand. When a player shakes them by hand it follows them: faster and louder the harder they swirl | `held.ts`, and `roll` in `table3d.ts` |
 | `hit` | A die touches the felt or something else, or a new house lands. Loudness 0 to 1 is how hard | `table3d.ts`, `roll` and `build` |
 | `dice` | A die lands, in the 2D view | `board.ts`, `roll` |
 | `step` | A piece lands on a space | both views, `move` |

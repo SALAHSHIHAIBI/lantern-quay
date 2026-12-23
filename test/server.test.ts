@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import WebSocket from 'ws';
 import { decide } from '../src/engine/bot.ts';
-import { actor } from '../src/engine/engine.ts';
+import { actor, apply } from '../src/engine/engine.ts';
+import type { Action } from '../src/engine/types.ts';
 import { createApp, type Options } from '../src/server/app.ts';
 import { Store, openEmbedded } from '../src/server/store.ts';
 import type { ToClient, ToServer } from '../src/table/protocol.ts';
@@ -166,4 +167,14 @@ test('only the host sets the pace and how trades are shown, and starting, pausin
   const kept = (v: View) => assert.deepEqual([v.room.pace, v.room.trades], ['fast', 'side']); assert.equal(await tv.cmd({ c: 'start' }), 'ok'); await a.until(() => a.view.game); kept(a.view);
   await tv.cmd({ c: 'pause' }); await a.until(() => a.view.room.paused); kept(a.view); await tv.cmd({ c: 'resume' }); await a.until(() => !a.view.room.paused); kept(a.view); await tv.cmd({ c: 'restart' }); kept(tv.view);
   await s.app.close(); s = await serve(folder); tv = await s.link(); await host(tv, { code: h.code, key: h.key }); kept(tv.view); await s.app.close(); rmSync(folder, { recursive: true, force: true });
+});
+test('a throw: everyone sees the dice being shaken and thrown, only by whoever rolls, and nobody can choose their luck', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'saves-')), store = new Store(await openEmbedded(folder)); const s = await serve(undefined, { store }), tv = await s.link(), a = await s.link(), b = await s.link(), h = await host(tv); await join1(a, h.code, 'Ann'); await join1(b, h.code, 'Ben'); await tv.cmd({ c: 'start' });
+  await a.until(() => a.view.game); await b.until(() => b.view.game); const p = a.view.game!.turn, [me, other] = p ? [b, a] : [a, b];
+  other.send({ m: 'hold', n: 90 }); tv.send({ m: 'hold', n: 80 }); me.send({ m: 'hold', n: 250 }); assert.deepEqual(await tv.get('hold'), { m: 'hold', p, n: 100 }); assert.ok(!tv.log.some(m => m.m === 'hold'));
+  const how = { speed: 70, turn: 20, spin: -5, held: 900 }; assert.equal(await me.cmd({ c: 'act', seat: p, a: { t: 'roll', how: { ...how, speed: 900 } }, moves: 0 }), 'unknown');
+  assert.equal(await me.cmd({ c: 'act', seat: p, a: { t: 'roll', how: { ...how, extra: 'x' } as typeof how, luck: 1 }, moves: 0 }), 'ok'); const e = await tv.until(() => tv.log.flatMap(m => (m.m === 'view' ? m.v.events : [])).find(x => x.e === 'dice')); assert.deepEqual((e as { how: object }).how, how); assert.ok(!JSON.stringify(tv.log).includes('luck'));
+  // The move is saved with the throw and the luck, so the game can be played again exactly.
+  const g = (await store.table(h.code))!.game, [act] = await store.actions(g.id), saved = act.action as Extract<Action, { t: 'roll' }>; assert.deepEqual(saved.how, how); assert.ok(saved.luck! > 1); assert.deepEqual(apply(g.start!, act.seat, saved).state.dice, g.state!.dice);
+  await s.app.close(); rmSync(folder, { recursive: true, force: true });
 });

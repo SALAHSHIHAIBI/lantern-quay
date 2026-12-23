@@ -19,7 +19,7 @@ export type PhraseKey =
   // A player's choices: titles, hints and buttons
   | 't-roll' | 't-again' | 't-jail' | 'h-jail' | 't-manage' | 't-manage-jail' | 't-buy' | 'h-short' | 't-auction' | 't-lot-auction' | 'h-bid' | 'h-no-bid' | 't-claim' | 'h-claim' | 't-place'
   | 't-transfer' | 'h-transfer' | 't-debt' | 'h-debt' | 't-between' | 'h-between' | 't-out' | 'h-out' | 't-win' | 't-lose' | 'h-build' | 'h-no-deeds' | 'h-stock'
-  | 'b-roll' | 'b-try' | 'b-fine' | 'b-pass-card' | 'b-buy' | 'b-decline' | 'b-build' | 'b-hotel' | 'b-sell' | 'b-strip' | 'b-mortgage' | 'b-unmortgage' | 'b-want' | 'b-skip'
+  | 'h-throw' | 'h-throw-stick' | 'b-roll' | 'b-try' | 'b-fine' | 'b-pass-card' | 'b-buy' | 'b-decline' | 'b-build' | 'b-hotel' | 'b-sell' | 'b-strip' | 'b-mortgage' | 'b-unmortgage' | 'b-want' | 'b-skip'
   | 'b-keep' | 'b-lift' | 'b-end' | 'b-call' | 'b-done' | 'b-give-up'
   | 's-jail' | 's-out';
 export interface TokenLook { name: string; color: string; /** Dark or light, whichever reads on `color`. */ ink: string; /** The inside of an <svg viewBox="0 0 24 24">. */ icon: string }

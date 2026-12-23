@@ -7,9 +7,10 @@ import {
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { BOARD, HOTEL, N } from '../../engine/board.ts';
 import { next } from '../../engine/rng.ts';
-import type { Side, State } from '../../engine/types.ts';
+import type { Side, State, Throw } from '../../engine/types.ts';
 import type { Box, Place, SolidLook } from '../contract.ts';
 import { canvas } from './parts.ts';
+import { Held, wayOf } from './held.ts';
 import type { Motion, Play, Stage, Who } from './stage.ts';
 import { physics, toss } from './toss.ts';
 
@@ -150,19 +151,25 @@ export class Table3D implements Stage {
   speak(p: number, text: string) { const s = this.seat(p); void this.tag(text, 'speech', new Vector3(s.x, 0.7, s.z + this.look.standAt(s.z)), 3200); }
 
   // ---- Dice ----
-  async roll(p: number, want: [number, number], seed = Math.random() * 2 ** 31) {
+  private held: Held | null = null;
+  hold(n: number) { if (this.motion === 'off' || this.jumping || this.lost) return; const { felt, dice } = this.look; (this.held ??= new Held(this.dice, this.jobs, this.snd)).hold(n, new Vector3(felt.x, felt.y + 2, felt.z + felt.d * 0.42), dice.size); this.touch(); }
+  onDice(x: number, y: number) {
+    const { left, top, width, height } = this.el.getBoundingClientRect(), at = (v: Vector3) => { v.project(this.camera); return { x: left + ((v.x + 1) / 2) * width, y: top + ((1 - v.y) / 2) * height }; };
+    return this.dice.some(d => { const a = at(d.position.clone()), b = at(d.position.clone().setY(d.position.y + this.look.dice.size)); return Math.hypot(x - a.x, y - a.y) < Math.max(26, Math.hypot(a.x - b.x, a.y - b.y) * 0.95); });
+  }
+  async roll(p: number, want: [number, number], seed = Math.random() * 2 ** 31, how?: Throw) {
     // Every screen at the table throws from the same seed, so friends in different places see the same throw.
     const luck = { rng: seed >>> 0 }, chance = () => { const r = next(luck.rng); luck.rng = r.rng; return r.value; };
-    const { dice, look } = this, s = this.seat(p), side = Math.sign(s.z) || 1, size = look.dice.size, hand = new Vector3(s.x * 0.62, 2.5, side * 6.3), rnd = () => new Quaternion().setFromEuler(new Euler(chance() * 6.28, chance() * 6.28, chance() * 6.28));
+    const { dice, look } = this, s = this.seat(p), side = how ? 1 : Math.sign(s.z) || 1, size = look.dice.size, way = wayOf(how?.turn ?? 0), hot = !!this.held?.take(), far = how ? 0.78 + how.speed / 450 : 1, hand = how ? new Vector3(look.felt.x - way.x * 6.2 * far, 2.6, look.felt.z - way.z * 5.6 * far) : new Vector3(s.x * 0.62, 2.5, side * 6.3), rnd = () => new Quaternion().setFromEuler(new Euler(chance() * 6.28, chance() * 6.28, chance() * 6.28));
     const lie = dice.map(d => ({ p: d.position.clone(), q: d.quaternion.clone() })), held = dice.map((_, i) => ({ p: hand.clone().add(new Vector3((i - 0.5) * size * 1.25, i * 0.25, 0)), q: rnd() }));
-    const t = this.jumping || this.motion === 'off' ? null : await toss({ size, faces: look.dice.faces, felt: look.felt, solids: look.solids, from: held, want, gravity: 25, rnd: chance }).catch(e => { console.error('The dice could not be thrown', e); return null; });
+    const t = this.jumping || this.motion === 'off' ? null : await toss({ size, faces: look.dice.faces, felt: look.felt, solids: look.solids, from: held, want, gravity: 25, rnd: chance, how: how && { ...way, power: how.speed / 100, spin: how.spin / 100 } }).catch(e => { console.error('The dice could not be thrown', e); return null; });
     if (!t) { dice.forEach((d, i) => { (d.children[0] as Mesh).quaternion.setFromUnitVectors(look.dice.faces[want[i] - 1], UP); d.position.copy(lie[i].p).setY(look.felt.y + size / 2); d.rotation.set(0, i ? 0.5 : -0.3, 0); }); this.touch(); await this.run(1200); return; }
-    this.shot(s.x * 0.4, side * 3, 0.4, 0.84, s.x * 0.03, -0.04);
+    if (how) this.shot(look.felt.x, look.felt.z, 0.5, 0.8); else this.shot(s.x * 0.4, side * 3, 0.4, 0.84, s.x * 0.03, -0.04);
     // Into the hand. The numbers inside the dice are set on the way, while they tumble.
     const inner = dice.map(d => d.children[0].quaternion.clone());
-    await this.run(620, x => dice.forEach((d, i) => { const e = ease(x); d.position.lerpVectors(lie[i].p, held[i].p, e); d.position.y += Math.sin(e * Math.PI) * 1.1; d.quaternion.slerpQuaternions(lie[i].q, held[i].q, e); d.children[0].quaternion.slerpQuaternions(inner[i], t.fix[i], e); }));
-    let rattle = 0; await this.run(720, x => { if (x * 6 > rattle) { rattle++; this.snd('shake'); } dice.forEach((d, i) => { const a = x * 21 + i * 2.1, k = Math.sin(x * Math.PI); d.position.copy(held[i].p); d.position.x += Math.sin(a) * 0.2 * k; d.position.y += Math.cos(a * 1.3) * 0.17 * k; d.position.z += side * Math.sin(x * Math.PI) * 0.7; d.quaternion.copy(held[i].q).multiply(new Quaternion().setFromAxisAngle(new Vector3(0.6, 0.3 + i * 0.4, 0.7).normalize(), Math.sin(a) * 1.1 * k)); }); });
-    this.shot(look.felt.x, look.felt.z, 0.8, 0.68, s.x * 0.03, -0.07);
+    await this.run(hot ? 240 : how ? 380 : 620, x => dice.forEach((d, i) => { const e = ease(x); d.position.lerpVectors(lie[i].p, held[i].p, e); d.position.y += Math.sin(e * Math.PI) * 1.1; d.quaternion.slerpQuaternions(lie[i].q, held[i].q, e); d.children[0].quaternion.slerpQuaternions(inner[i], t.fix[i], e); }));
+    let rattle = 0; if (!hot) await this.run(how ? 360 : 720, x => { if (x * 6 > rattle) { rattle++; this.snd('shake'); } dice.forEach((d, i) => { const a = x * 21 + i * 2.1, k = Math.sin(x * Math.PI); d.position.copy(held[i].p); d.position.x += Math.sin(a) * 0.2 * k; d.position.y += Math.cos(a * 1.3) * 0.17 * k; d.position.z += side * Math.sin(x * Math.PI) * 0.7; d.quaternion.copy(held[i].q).multiply(new Quaternion().setFromAxisAngle(new Vector3(0.6, 0.3 + i * 0.4, 0.7).normalize(), Math.sin(a) * 1.1 * k)); }); });
+    this.shot(look.felt.x, look.felt.z, 0.8, 0.68, how ? 0 : s.x * 0.03, -0.07);
     const len = t.frames[0].length, hits = [...t.hits];
     await this.run((len - 20) * t.step * 1000, x => {
       const f = x * (len - 1), n = Math.min(len - 1, Math.floor(f)), m = Math.min(len - 1, n + 1); while (hits.length && hits[0].t <= f * t.step) { const h = hits.shift()!; if (!this.jumping) this.snd('hit', h.force); }

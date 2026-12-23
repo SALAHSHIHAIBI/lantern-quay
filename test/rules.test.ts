@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { BOARD, CARDS, HOTEL, JAIL, N, PASS_CARD, groupSpaces, priceOf } from '../src/engine/board.ts';
 import { RuleError, actor, apply, check, minBid, newGame, options, rent, unmortgageCost } from '../src/engine/engine.ts';
 import { next } from '../src/engine/rng.ts';
-import type { Action, Event, Side, State } from '../src/engine/types.ts';
+import type { Action, Event, Side, State, Throw } from '../src/engine/types.ts';
 import { invariants } from './helpers.ts';
 
 function table(n = 3): State { const s = newGame(n, 7); s.turn = 0; return s; }
@@ -205,4 +205,16 @@ test('bad input from a client is refused, never crashes', () => {
   for (const a of [null, {}, { t: 'x' }, { t: 'build', space: '__proto__' }, { t: 'mortgage', space: 999 }, { t: 'mortgage', space: null }, { t: 'strip', group: 1.5 }, { t: 'offer', to: 1 }, { t: 'offer', to: 1, give: { cash: 1e99, deeds: 'x', passes: 0 }, get: {} }, { t: 'bid', amount: NaN }])
     assert.throws(() => apply(s, 0, a as unknown as Action), RuleError);
   assert.throws(() => apply(s, 1, { t: 'roll' }), /not-turn/); assert.throws(() => apply(s, -1, { t: 'call' }), RuleError); assert.throws(() => apply(s, 9, { t: 'call' }), RuleError); assert.equal(priceOf(999), 0);
+});
+test('a throw by hand counts, but no throw favours any number', () => {
+  const s = table(), dice = (how: Throw | undefined, luck?: number) => apply(s, 0, { t: 'roll', how, luck }).state.dice, soft: Throw = { speed: 12, turn: 0, spin: 0, held: 300 }, hard: Throw = { speed: 100, turn: -35, spin: 80, held: 2100 };
+  assert.deepEqual(dice(soft, 7), dice(soft, 7), 'the same throw with the same luck can be played back');
+  // Alike throws land differently about 35 times in 36.
+  let same = 0; for (let k = 0; k < 720; k++) if (dice({ ...soft, held: k }, 7).join() === dice({ ...soft, held: k + 1 }, 7).join()) same++; assert.ok(same < 45, `${same} of 720`);
+  for (const how of [undefined, soft, hard]) {
+    const n = Array(36).fill(0), rolls = 14400; for (let k = 0; k < rolls; k++) { const [a, b] = dice(how, Math.imul(k + 1, 0x6b43a9b5) >>> 0); n[(a - 1) * 6 + b - 1]++; }
+    const odd = n.reduce((t, x) => t + (x - rolls / 36) ** 2 / (rolls / 36), 0); assert.ok(odd < 70, `chi-square ${odd.toFixed(1)}: ${n}`);
+  }
+  for (const how of [{ ...soft, speed: 101 }, { ...soft, turn: 0.5 }, { ...soft, spin: NaN }, { speed: 5 }, 'hard']) assert.throws(() => dice(how as Throw), /unknown/);
+  assert.deepEqual(apply(s, 0, { t: 'roll', how: hard, luck: 3 }).events[0], { e: 'dice', p: 0, dice: dice(hard, 3), double: dice(hard, 3)[0] === dice(hard, 3)[1], how: hard });
 });

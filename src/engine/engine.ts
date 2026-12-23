@@ -4,8 +4,8 @@ import {
   BOARD, CARDS, GO_PAY, GROUPS, HOTEL, HOTELS, HOUSES, JAIL, JAIL_FEE, MAX_PLAYERS, N, PASS_CARD, START_CASH, STATION_RENT, UTILITY_MULT,
   groupSpaces, priceOf, streetRent,
 } from './board.ts';
-import { int, shuffle } from './rng.ts';
-import type { Action, Event, Lot, Refusal, Side, State } from './types.ts';
+import { int, mix, shuffle } from './rng.ts';
+import type { Action, Event, Lot, Refusal, Side, State, Throw } from './types.ts';
 
 export class RuleError extends Error {
   readonly code: Refusal;
@@ -124,6 +124,7 @@ function tradeError(s: State, from: number, to: number, give: Side, get: Side): 
   return null;
 }
 
+const within = (n: unknown, a: number, b: number) => isInt(n) && n >= a && n <= b;
 const OWN_TIME = ['roll', 'manage', 'between'];
 /** Why an action is not allowed right now, or null if it is. Every rule check lives here. */
 export function check(s: State, p: number, a: Action): Refusal | null {
@@ -146,7 +147,7 @@ export function check(s: State, p: number, a: Action): Refusal | null {
   if (p !== actor(s)) return 'not-turn';
   const wrong = 'not-now';
   switch (a?.t) {
-    case 'roll': return k === 'roll' ? null : wrong;
+    case 'roll': return k !== 'roll' ? wrong : a.how && !(within(a.how.speed, 0, 100) && within(a.how.turn, -180, 180) && within(a.how.spin, -100, 100) && within(a.how.held, 0, 9999)) ? 'unknown' : null;
     case 'payFine': return k !== 'roll' || !me.jail ? wrong : me.cash < JAIL_FEE ? 'no-money' : null;
     case 'usePass': return k !== 'roll' || !me.jail ? wrong : me.passes.length ? null : 'no-pass';
     case 'buy': return ph.k !== 'buy' ? wrong : me.cash < priceOf(ph.space) ? 'no-money' : null;
@@ -228,7 +229,9 @@ export function apply(prev: State, p: number, a: Action): { state: State; events
       break;
     }
     case 'done': between(s, ev); break;
-    case 'roll': roll(s, ev); break;
+    case 'roll':
+      if (a.luck !== undefined || a.how) s.rng = mix(s.rng, a.luck ?? 0, ...(a.how ? [a.how.speed, a.how.turn, a.how.spin, a.how.held] : []));
+      roll(s, ev, a.how); break;
     case 'payFine':
       me.cash -= JAIL_FEE; me.jail = false; me.tries = 0;
       ev.push({ e: 'pay', from: p, to: -1, amount: JAIL_FEE, why: 'fine' }, { e: 'free', p, how: 'fine' }); break;
@@ -335,11 +338,11 @@ function nextAlive(s: State, from: number): number {
 }
 
 const throwDice = (s: State): [number, number] => [int(s, 6) + 1, int(s, 6) + 1];
-function roll(s: State, ev: Event[]) {
+function roll(s: State, ev: Event[], how?: Throw) {
   const p = s.turn, me = s.players[p], dice = throwDice(s);
   const double = dice[0] === dice[1], sum = dice[0] + dice[1];
   s.dice = dice; s.again = false;
-  ev.push({ e: 'dice', p, dice, double });
+  ev.push({ e: 'dice', p, dice, double, ...(how && { how }) });
   if (me.jail) {
     if (double) { me.jail = false; me.tries = 0; ev.push({ e: 'free', p, how: 'doubles' }); walk(s, ev, sum); return; }
     if (++me.tries < 3) { ev.push({ e: 'stay', p }); s.phase = { k: 'manage' }; return; }

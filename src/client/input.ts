@@ -1,6 +1,6 @@
 // Turns gamepads, TV remotes and arrow keys into "move the highlight" and "press".
 export type Dir = 'up' | 'down' | 'left' | 'right';
-export interface InputSink { dir(d: Dir, pad: number): void; press(pad: number): void; back(pad: number): void; menu(pad: number): void }
+export interface InputSink { dir(d: Dir, pad: number): void; press(pad: number): void; back(pad: number): void; menu(pad: number): void; /** The right stick, every frame. It throws dice. */ stick(x: number, y: number, pad: number): void }
 const KEYS: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 
 /** Moves focus to the nearest button in a direction. */
@@ -36,6 +36,7 @@ export function listen(sink: InputSink) {
     for (const g of navigator.getGamepads()) {
       if (!g) continue;
       const on = (i: number) => !!g.buttons[i]?.pressed, x = g.axes[0] ?? 0, y = g.axes[1] ?? 0;
+      sink.stick(g.axes[2] ?? 0, g.axes[3] ?? 0, g.index);
       const acts: [string, boolean, () => void, boolean][] = [
         ['u', on(12) || y < -0.6, () => sink.dir('up', g.index), true], ['d', on(13) || y > 0.6, () => sink.dir('down', g.index), true],
         ['l', on(14) || x < -0.6, () => sink.dir('left', g.index), true], ['r', on(15) || x > 0.6, () => sink.dir('right', g.index), true],

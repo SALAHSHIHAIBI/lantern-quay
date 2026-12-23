@@ -5,6 +5,7 @@ import type { Action, Side, State } from '../engine/types.ts';
 import type { View } from '../table/table.ts';
 import type { Words } from './contract.ts';
 import { badge, chip, colorOf, esc, nameOf, say } from './say.ts';
+import { Hand, cup } from './throw.ts';
 
 type Tab = 'play' | 'deeds' | 'trade';
 const blank = (): Side => ({ cash: 0, deeds: [], passes: 0 });
@@ -34,13 +35,18 @@ export class Panel {
   private root: HTMLElement; private act: (a: Action) => void; private handlers = new Map<string, () => void>();
   private tab: Tab = 'play'; private to = -1; private give = blank(); private get = blank(); private sure = false; private leaving = false; private bid = 0; private open = -1;
   private view: View | null = null; private seat = -1; private key = ''; private names: string[] = []; private timer = 0; private extra = '';
-  constructor(root: HTMLElement, w: Words, act: (a: Action) => void) {
+  /** Holds the dice when it is time to roll. */ hand: Hand;
+  /** `hold` hears how hard the dice are being shaken, or -1 when they are put back. */
+  constructor(root: HTMLElement, w: Words, act: (a: Action) => void, hold: (n: number) => void) {
     this.root = root; this.w = w;
     // One press, one action: ignore more presses until the table answers.
     this.act = a => { if (root.classList.contains('busy')) return; root.classList.add('busy'); clearTimeout(this.timer); this.timer = window.setTimeout(() => this.free(), 5000); act(a); };
+    this.hand = new Hand(root, () => this.rolls, { hold, drop: () => hold(-1), toss: how => this.act({ t: 'roll', how }) });
     root.addEventListener('click', e => { const b = (e.target as Element).closest<HTMLButtonElement>('button[data-id]'); if (b && !b.disabled) this.handlers.get(b.dataset.id!)?.(); });
   }
   free() { this.root.classList.remove('busy'); }
+  /** This player may throw now. */
+  get rolls() { const v = this.view; return !!v?.game && !v.room.paused && !this.root.hidden && !this.root.classList.contains('busy') && check(v.game, this.seat, { t: 'roll' }) === null; }
   /** Controller "back": leave a tab, or report that there was nothing to leave. */
   back(): boolean { if (this.tab === 'play') return false; this.tab = 'play'; this.draw(); return true; }
   update(view: View, seat: number, extra = '') {
@@ -49,7 +55,7 @@ export class Panel {
     // Building and trading go on across several presses, so those tabs stay open while it is still your move.
     if (key !== this.key) { const same = this.key.split(':').slice(0, 2).join() === key.split(':').slice(0, 2).join() && ['roll', 'manage', 'between', 'debt'].includes(ph.k); this.key = key; if (!same || ph.k === 'debt') this.tab = 'play'; this.sure = this.leaving = false; this.give = blank(); this.get = blank(); this.root.querySelector('.body')?.scrollTo(0, 0); }
     if (ph.k === 'auction') this.bid = Math.max(this.bid, minBid(ph.bid)); else this.bid = 0;
-    this.draw();
+    if (this.hand.holding && !this.rolls) this.hand.cancel(); this.draw();
   }
   private btn(id: string, label: string, fn: () => void, cls = '', off: string | null = null) { this.handlers.set(id, fn); return `<button data-id="${id}" class="${cls}" ${off ? `disabled title="${esc(off)}"` : ''}>${label}</button>`; }
   private why(a: Action) { const e = check(this.view!.game!, this.seat, a); return e && this.w.errors[e]; }
@@ -62,7 +68,7 @@ export class Panel {
     const body = me.out || s.phase.k === 'over' ? this.play(s, p, mine) : this.tab === 'deeds' ? this.deeds(s, p) : this.tab === 'trade' ? this.trade(s, p) : this.play(s, p, mine);
     this.root.innerHTML = `<header class="who">${badge(w, v.seats[p].token)}<b>${esc(this.names[p])}</b><strong>${w.money(me.cash)}</strong></header>
       <div class="body">${body}${this.extra}</div>${me.out || s.phase.k === 'over' ? '' : `<nav>${tab('play', mine ? 'Your move' : 'Now')}${tab('deeds', `Deeds ${deedsOf(s, p).length}`)}${tab('trade', 'Trade')}</nav>`}`;
-    this.root.querySelector('.body')!.scrollTop = top;
+    this.root.querySelector('.body')!.scrollTop = top; this.hand.show();
     if (had) (this.root.querySelector<HTMLElement>(`[data-id="${focus}"]:not(:disabled)`) ?? this.root.querySelector<HTMLElement>('.body button.main:not(:disabled),.body button:not(:disabled),nav button'))?.focus({ preventScroll: true });
   }
 
@@ -102,9 +108,10 @@ export class Panel {
       case 'between': return h('t-between') + hint('h-between') + acts(this.do('done', t('b-done'), { t: 'done' }, 'main'));
     }
     const can = options(s, p).some(a => a.t === 'build') ? hint('h-build') : '';
+    const dice = cup(esc(t(this.view!.seats[p].pad >= 0 ? 'h-throw-stick' : 'h-throw')));
     if (ph.k === 'roll') return me.jail
-      ? h('t-jail') + hint('h-jail', { n: me.tries + 1 }) + can + acts(this.do('roll', t('b-try'), { t: 'roll' }, 'main'), this.do('fine', t('b-fine', { n: m(JAIL_FEE) }), { t: 'payFine' }), ...(me.passes.length ? [this.do('card', t('b-pass-card'), { t: 'usePass' })] : []))
-      : h(s.again ? 't-again' : 't-roll') + can + acts(this.do('roll', t('b-roll'), { t: 'roll' }, 'main big'));
+      ? h('t-jail') + hint('h-jail', { n: me.tries + 1 }) + can + dice + acts(this.do('roll', t('b-try'), { t: 'roll' }, 'main small'), this.do('fine', t('b-fine', { n: m(JAIL_FEE) }), { t: 'payFine' }), ...(me.passes.length ? [this.do('card', t('b-pass-card'), { t: 'usePass' })] : []))
+      : h(s.again ? 't-again' : 't-roll') + can + dice + acts(this.do('roll', t('b-roll'), { t: 'roll' }, 'main small'));
     return h(me.jail ? 't-manage-jail' : 't-manage', { space: w.spaces[me.pos] }) + can + acts(this.do('end', t('b-end'), { t: 'endTurn' }, 'main big'));
   }
 

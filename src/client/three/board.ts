@@ -6,9 +6,10 @@ import {
 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { BOARD, HOTEL, N } from '../../engine/board.ts';
-import type { Side, State } from '../../engine/types.ts';
+import type { Side, State, Throw } from '../../engine/types.ts';
 import type { Look, Place } from '../contract.ts';
 import { throwDice, warmDice } from './dice.ts';
+import { Held, wayOf } from './held.ts';
 import type { Motion, Play, Stage, Who } from './stage.ts';
 
 const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2);
@@ -132,10 +133,15 @@ export class Board3D implements Stage {
     }
     o.position.copy(this.spots(to, jail).get(p)!.p); await this.run(250);
   }
-  private thrown = false;
-  async roll(_p: number, want: [number, number]) {
-    this.home(); this.thrown = true; const { dice } = this;
-    const t = this.jumping || this.motion === 'off' ? null : await throwDice(this.look.dice, want).catch(e => { console.error('The dice could not be thrown', e); return null; });
+  private thrown = false; private held: Held | null = null;
+  hold(n: number) { if (this.motion === 'off' || this.jumping) return; const { tray, size } = this.look.dice; (this.held ??= new Held(this.dice, this.jobs, this.snd)).hold(n, new Vector3(tray.x, tray.y + size * 2.4, tray.z + tray.d * 0.3), size); this.touch(); }
+  onDice(x: number, y: number) {
+    const { left, top, width, height } = this.gl.domElement.getBoundingClientRect(), at = (v: Vector3) => { v.project(this.camera); return { x: left + ((v.x + 1) / 2) * width, y: top + ((1 - v.y) / 2) * height }; };
+    return this.dice.some(d => { const a = at(d.position.clone()), b = at(d.position.clone().setY(d.position.y + this.look.dice.size)); return Math.hypot(x - a.x, y - a.y) < Math.max(26, Math.hypot(a.x - b.x, a.y - b.y) * 0.95); });
+  }
+  async roll(_p: number, want: [number, number], _seed?: number, how?: Throw) {
+    this.held?.take(); this.home(); this.thrown = true; const { dice } = this;
+    const t = this.jumping || this.motion === 'off' ? null : await throwDice(this.look.dice, want, how && { ...wayOf(how.turn), power: how.speed / 100, spin: how.spin / 100 }).catch(e => { console.error('The dice could not be thrown', e); return null; });
     dice.forEach((d, i) => d.children[0].quaternion.copy(t ? t.fix[i] : new Quaternion().setFromUnitVectors(this.look.dice.faces[want[i] - 1], new Vector3(0, 1, 0))));
     if (!t) { dice.forEach(d => d.quaternion.identity()); this.touch(); await this.run(900); return; }
     const len = t.frames[0].length, a = new Vector3(), hits = [...t.hits];

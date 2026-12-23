@@ -7,6 +7,7 @@ import type { RemarkKey, SceneModule, Words } from './contract.ts';
 import { listen, moveFocus } from './input.ts';
 import { Link, loadWords, myGames, redeem, store } from './link.ts';
 import { Panel, deedCard } from './panel.ts';
+import { Stick } from './throw.ts';
 import { badge, chip, describe, esc, nameOf, say } from './say.ts';
 import { answer, gameList, gone, isPhone, knockList, linkCard, privateLink, qr, roomCard, seatList, shareCard, upToDate } from './shared.ts';
 import { play, sound, useSounds, wake } from './sound.ts';
@@ -46,11 +47,13 @@ async function design(id: string) {
   if (words?.id === id && board && shown === `${id}${flat}`) return;
   words = await loadWords(id); document.title = words.title; useSounds(words); local.w = words; board?.stop(); board = null; pieces = ''; shown = `${id}${flat}`; $('whole').hidden = true;
   const old = $('board'), el = old.cloneNode() as HTMLCanvasElement; old.replaceWith(el);
+  // The dice on the board can be picked up and thrown as well. Then it is not a turn of the table, or a press on a space.
+  let grabbed = false; el.addEventListener('pointerdown', e => { grabbed = !e.button && !busy && !menuOpen && local.rolls && !!board?.onDice(e.clientX, e.clientY); if (grabbed) { e.stopImmediatePropagation(); local.hand.start(e); } });
   const url = `/designs/${id}/scene.js`; let b: Stage;
   try {
     const scene = await import(url) as SceneModule; hasSolid = !!scene.solid; const solid = !flat && !!scene.solid; document.body.classList.toggle('solid', solid);
     if (solid) { const t = new Table3D(el, $('tags'), await scene.solid!(words), play); t.onpick = look; t.onturn = on => { $('whole').hidden = !on; }; $('whole').onclick = () => t.reset(); b = t; }
-    else { const f = new Board3D(el, await scene.default(words), play); el.addEventListener('click', e => look(f.pick(e.clientX, e.clientY))); b = f; }
+    else { const f = new Board3D(el, await scene.default(words), play); el.addEventListener('click', e => { if (!grabbed) look(f.pick(e.clientX, e.clientY)); }); b = f; }
   } catch (e) { console.error(e); note('This browser cannot show 3D. Try a current Chrome, Edge, Safari or Firefox.', true); return; }
   // A sleeping computer can lose the picture. Loading the page again brings it back, and the game is on the server.
   el.addEventListener('webglcontextlost', () => { if (board === b) reload(); });
@@ -90,7 +93,7 @@ async function showEvent(e: Event, v: View, before: View | null, row: number) {
   if (e.e !== 'card') headline(text); if (!['turn', 'dice', 'bid', 'pass', 'between'].includes(e.e)) feed(text);
   switch (e.e) {
     case 'turn': mark(e.p); play('turn'); void b?.focus(e.p); await wait(1200); return;
-    case 'dice': await b?.roll(e.p, e.dice, v.moves * 7919 + v.code.charCodeAt(0) * 31 + v.code.charCodeAt(3)); return;
+    case 'dice': await b?.roll(e.p, e.dice, v.moves * 7919 + v.code.charCodeAt(0) * 31 + v.code.charCodeAt(3), e.how); return;
     case 'move': if (e.how === 'jail') { play('jail'); remark(v, e.p, 'jail'); } await b?.move(e.p, e.to, e.how); return;
     case 'card': await (b ? b.draw(e.deck, () => showCard(e.deck, text)) : showCard(e.deck, text)); return;
     case 'pay': {
@@ -151,7 +154,9 @@ function away(v: View, now: number) {
   el.innerHTML = `${mode === 'host' ? qr(invite) : ''}<div><h3>${who} is away</h3><p>${mode === 'host' ? `Scan to come back, or enter <b>${esc(v.code)}</b>. ` : ''}${alone ? 'The game is saved, and waits.' : 'The computer plays for them soon, until they are back.'}</p></div>${mode === 'host' && s.kind === 'phone' ? `<button class="main" ${c({ c: 'sit', seat: now })}>Play for ${who} on this screen</button>` : ''}${mode === 'watch' ? '' : `<button ${c({ c: 'auto', seat: now, on: true })}>Let the computer play for ${who}</button>`}`;
   if (was && !menuOpen && $('local').hidden) focusFirst(el);
 }
-const local = new Panel($('local'), null as unknown as Words, a => view?.game && link.cmd({ c: 'act', seat: mine(view), a, moves: view.moves }));
+const local = new Panel($('local'), null as unknown as Words, a => view?.game && link.cmd({ c: 'act', seat: mine(view), a, moves: view.moves }), n => { shake(n); link.send({ m: 'hold', n }); });
+/** The dice on the board move in the hand of whoever is about to throw, here or on their phone. */
+function shake(n: number) { if (!busy && !queue.length) board?.hold(n); }
 function render(v: View) {
   const s = v.game; $('menubtn').hidden = false; $('away').hidden = true; const stopped = !!s && !!v.room.paused, room = $('room'), newly = room.hidden; room.hidden = !stopped; if (stopped) { room.innerHTML = `<div>${roomCard(words, v)}<button data-m="copy">Copy the link for friends</button></div>`; if (newly && !menuOpen) focusFirst(room); } $('players').hidden = $('side').hidden = !s;
   if (!s) { cash = []; pieces = ''; board?.players([]); board?.sync(null, -1); board?.highlight(null); fit(); $('feed').innerHTML = ''; lobby(v); if (menuOpen) menu(); return; }
@@ -246,6 +251,7 @@ document.addEventListener('click', e => {
 const area = () => (menuOpen ? $('menu') : !$('knocks').hidden && !(view?.game && !view.room.paused) ? $('knocks') : !$('room').hidden ? $('room') : view?.game ? $($('away').hidden ? 'local' : 'away') : $('lobby'));
 /** In a game, a controller that belongs to one player may only act on that player's turn. */
 function allowed(pad: number) { if (menuOpen || !view?.game || pad < 0 || mode !== 'host') return true; const owner = view.seats[mine(view)]?.pad ?? -1; return owner === pad || (owner < 0 && !view.seats.some(s => s.pad === pad)); }
+const sticks = new Map<number, Stick>();
 listen({
   dir: (d, pad) => { if (allowed(pad)) moveFocus(area(), d); },
   press: pad => {
@@ -256,6 +262,7 @@ listen({
   },
   back: pad => { if (menuOpen) closeMenu(); else if (view && (!allowed(pad) || $('local').hidden || !local.back())) openMenu(); },
   menu: () => (menuOpen ? closeMenu() : view && openMenu()),
+  stick: (x, y, pad) => { let s = sticks.get(pad); if (!s) sticks.set(pad, s = new Stick()); s.read(x, y, performance.now(), local.hand, () => !busy && !menuOpen && local.rolls && !local.hand.holding && allowed(pad)); },
 });
 
 const saved = () => { try { return JSON.parse(store.get('table') || '{}') as { code?: string; key?: string }; } catch { return {}; } };
@@ -267,6 +274,7 @@ const link = new Link(() => (mode === 'host' ? { m: 'host', ...saved() } : mode 
   else if (m.m === 'gone') { link.stop(); if (token) store.set(`seat-${table}`, ''); if (store.get('code') === table) store.set('code', ''); token = ''; void ask(words.errors[m.code]); }
   else if (m.m === 'shared') { pass = m.pass; sheet = 'share'; menu(); focusFirst($('menu')); }
   else if (m.m === 'view') { knocks = m.knocks; $('knocks').innerHTML = knockList(words, m.v, knocks); { const fresh = $('knocks').hidden && knocks.length; $('knocks').hidden = !knocks.length; if (fresh) { play('bid'); if (!menuOpen && !(m.v.game && !m.v.room.paused) && document.activeElement?.tagName !== 'INPUT') focusFirst($('knocks')); } } const kind = `${m.v.code}${m.v.status}`; if (!m.v.game && kind !== watching) link.send({ m: 'recent' }); watching = kind; queue.push(m.v); void pump(); }
+  else if (m.m === 'hold') shake(m.n);
   else if (m.m === 'recent') { recent = m.games; if (view && !view.game) lobby(view); }
   else if (m.m === 'error' && words) { if (mode !== 'host' && !view) { link.stop(); void ask(words.errors[m.code]); return; } note(words.errors[m.code]); local.free(); }
 }, up => note(up ? '' : 'Reconnecting…', !up));

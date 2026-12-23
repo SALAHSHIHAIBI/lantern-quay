@@ -1,5 +1,5 @@
 // What the big screen asks of a 3D view. The solid table and the flat board both do it, each in its own way, so the screen shows a game the same way on either.
-import type { Side, State } from '../../engine/types.ts';
+import type { Side, State, Throw } from '../../engine/types.ts';
 import type { SoundName, TouchName } from '../contract.ts';
 
 export interface Who { token: number; name: string; color: string; ink: string }
@@ -20,7 +20,12 @@ export interface Stage {
   sync(s: State | null, now: number): void;
   /** Back to the whole board. */
   rest(): void; focus(p: number): Promise<void>;
-  roll(p: number, want: [number, number], seed?: number): Promise<void>;
+  /** With `how`, the dice go the way somebody threw them. Which numbers come up is already settled. */
+  roll(p: number, want: [number, number], seed?: number, how?: Throw): Promise<void>;
+  /** Somebody has the dice in their hand and shakes them this hard: 0 to 100, or -1 to put them back. */
+  hold(n: number): void;
+  /** Whether a point of the window is on the dice. */
+  onDice(x: number, y: number): boolean;
   move(p: number, to: number, how: 'walk' | 'back' | 'jail'): Promise<void>;
   /** The newest building on a space. `again`: one of several in a row, so it goes quicker. */
   build(s: State, space: number, again?: boolean): Promise<void>;

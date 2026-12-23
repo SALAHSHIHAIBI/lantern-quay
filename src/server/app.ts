@@ -172,7 +172,9 @@ export function createApp(o: Options) {
       try { await t.table.command(msg.c, c.screen ? null : c.key, id); send(c, { m: 'ok', id }); }
       catch (e) { const code = errorCode(e); if (!code) throw e; send(c, { m: 'error', code, id }); }
     } else if (msg?.m === 'shown' && t) t.table.showed(c.n, Number(msg.seq), !!msg.idle);
-    else if (msg?.m === 'recent' && t) send(c, { m: 'recent', games: await store.recent(t.code) });
+    else if (msg?.m === 'hold' && t) {
+      const p = t.table.shaker(c.screen ? null : c.key), n = Math.max(-1, Math.min(100, Math.round(Number(msg.n)) || 0)); if (p >= 0) for (const x of t.clients) if (x !== c) send(x, { m: 'hold', p, n });
+    } else if (msg?.m === 'recent' && t) send(c, { m: 'recent', games: await store.recent(t.code) });
     else throw new TableError('bad-message');
   }
 

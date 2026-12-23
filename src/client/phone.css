@@ -6,4 +6,5 @@ main.panel { height: 100dvh; padding: env(safe-area-inset-top) 0 env(safe-area-i
 .more { display: grid; gap: .5em; border-top: 1px solid var(--line); padding-top: .9em; margin-top: 1.4em; } .more button, .more a { font: 600 .92em/1.2 var(--font); color: var(--soft); text-align: center; } .more a { padding: .7em; }
 #sheet { position: fixed; inset: 0; z-index: 12; background: var(--panel); padding: 1.6rem 1.2rem; display: grid; gap: 1rem; align-content: center; justify-items: center; text-align: center; }
 .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5em; }
+.cup { --s: 5.2em; min-height: 40dvh; align-content: center; gap: 2.6em 2.2em; padding: 1.4em 1em; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

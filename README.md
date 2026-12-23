@@ -29,7 +29,9 @@ When everyone leaves, the game waits. The start page lists the games a browser h
 
 ## How it looks
 
-The board is a solid table: dice are thrown over felt, pieces walk, and banknotes and deeds go from one place to another. The menu has a plain **2D view** for anyone who prefers it, and an **Animations** setting: full, reduced (the camera holds still) or off. Both are remembered on each computer. A computer that asks for less motion starts with reduced, and the game says so once. The host sets the **pace** for everyone, and whether the game waits while an agreed **trade** is shown. **Skip**, or a press on a key or controller, goes straight to the next turn on that screen.
+The board is a solid table: dice are thrown over felt, pieces walk, and banknotes and deeds go from one place to another. The menu has a plain **2D view** for anyone who prefers it, and an **Animations** setting: full, reduced (the camera holds still) or off. Both are remembered on each computer. A computer that asks for less motion starts with reduced, and the game says so once. The host sets the **pace** for everyone, and whether the game waits while an agreed **trade** is shown. The dice are thrown **by hand**: hold them, swirl and flick, with a finger on the phone, a mouse on the board or in the panel, or a controller's right stick. The board shows the shaking, the direction, the strength and the spin, and there is a Roll button for anyone who prefers it. Every throw changes the result, but nobody can aim for a number: the server mixes the throw with a secret number of its own, and saves both with the move, so a game can be played back exactly.
+
+**Skip**, or a press on a key or controller, goes straight to the next turn on that screen.
 
 ## How it fits together
 | Folder | Job | May use |

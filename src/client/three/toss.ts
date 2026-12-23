@@ -9,7 +9,7 @@ export const physics = () => (ready ??= import('@dimforge/rapier3d-compat').then
 const STEP = 1 / 120;
 
 /** `felt` is where the dice must come to rest: its top is at `felt.y`. `solids` stand on it. `from` is where each die leaves the hand. */
-export async function toss(o: { size: number; faces: Vector3[]; felt: Box; solids: Box[]; from: { p: Vector3; q: Quaternion }[]; want: number[]; gravity: number; rnd?: () => number }): Promise<Toss> {
+export async function toss(o: { size: number; faces: Vector3[]; felt: Box; solids: Box[]; from: { p: Vector3; q: Quaternion }[]; want: number[]; gravity: number; rnd?: () => number; /** Thrown by hand: which way, how hard (0 to 1), and how much swirl (-1 to 1). */ how?: { x: number; z: number; power: number; spin: number } }): Promise<Toss> {
   const R = await physics(), { felt, size, faces } = o, h = size / 2, up = new Vector3(0, 1, 0), dice = o.rnd ?? Math.random, rnd = (a: number, b: number) => a + dice() * (b - a);
   let best: Toss | null = null;
   for (let attempt = 0; attempt < 12; attempt++) {
@@ -20,9 +20,11 @@ export async function toss(o: { size: number; faces: Vector3[]; felt: Box; solid
     const walls = [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([x, z]) => ({ x, z, up: false }));
     const bodies = o.from.map(({ p, q }) => {
       // Aim at the middle of the felt, a little off, and give it enough lift to be seen in the air.
-      const air = rnd(0.5, 0.6), tx = felt.x + rnd(-0.12, 0.12) * felt.w, tz = felt.z + rnd(-0.1, 0.1) * felt.d;
+      // Thrown by hand, a hard throw flies flat and far, and a gentle one drops short and tumbles on.
+      const by = o.how, on = by ? -0.26 + by.power * 0.5 : 0, air = by ? (0.68 - by.power * 0.32) * rnd(0.95, 1.05) : rnd(0.5, 0.6), loose = by ? 0.5 : 1;
+      const tx = felt.x + (by ? by.x * on * felt.w * 0.6 : 0) + rnd(-0.12, 0.12) * loose * felt.w, tz = felt.z + (by ? by.z * on * felt.d * 0.8 : 0) + rnd(-0.1, 0.1) * loose * felt.d, w = by ? 7 + by.power * 25 : 0;
       const b = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setRotation(q)
-        .setLinvel((tx - p.x) / air, (felt.y + h - p.y) / air + (o.gravity * air) / 2, (tz - p.z) / air).setAngvel({ x: rnd(10, 20) * Math.sign(tz - p.z), y: rnd(-9, 9), z: rnd(-16, 16) }).setAngularDamping(0.25).setCcdEnabled(true)), r = size * 0.12;
+        .setLinvel((tx - p.x) / air, (felt.y + h - p.y) / air + (o.gravity * air) / 2, (tz - p.z) / air).setAngvel(by ? { x: by.z * w * rnd(0.8, 1.2) + rnd(-3, 3), y: -by.spin * 30 + rnd(-3, 3), z: -by.x * w * rnd(0.8, 1.2) + rnd(-3, 3) } : { x: rnd(10, 20) * Math.sign(tz - p.z), y: rnd(-9, 9), z: rnd(-16, 16) }).setAngularDamping(0.25).setCcdEnabled(true)), r = size * 0.12;
       world.createCollider(R.ColliderDesc.roundCuboid(h - r, h - r, h - r, r).setRestitution(0.42).setFriction(0.5).setDensity(1), b); return b;
     });
     const frames: Toss['frames'] = o.from.map(() => []), hits: Toss['hits'] = [], before = o.from.map(() => new Vector3()), spread = (b: (typeof bodies)[0], a: 'x' | 'z') => (b.translation()[a] - felt[a]) / ((a === 'x' ? felt.w : felt.d) / 2);

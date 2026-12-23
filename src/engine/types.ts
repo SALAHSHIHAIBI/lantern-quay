@@ -48,15 +48,19 @@ export interface State {
   back: Phase | null;
   phase: Phase;
 }
+/** How somebody threw the dice, in whole numbers: how hard (0 to 100), which way in degrees (0 is straight ahead, 90 is right), how much they were swirled and which way round (-100 to 100), and how long they were in the hand, in milliseconds. */
+export interface Throw { speed: number; turn: number; spin: number; held: number }
 export type Action =
-  | { t: 'roll' | 'payFine' | 'usePass' | 'buy' | 'decline' | 'pass' | 'want' | 'skip' | 'accept' | 'reject' | 'keep' | 'lift' | 'endTurn' | 'giveUp' | 'call' | 'done' | 'surrender' }
+  /** `luck` is a fresh secret number the table adds when a person rolls. With `how` it decides the dice, so every throw counts but none can be aimed. */
+  | { t: 'roll'; how?: Throw; luck?: number }
+  | { t: 'payFine' | 'usePass' | 'buy' | 'decline' | 'pass' | 'want' | 'skip' | 'accept' | 'reject' | 'keep' | 'lift' | 'endTurn' | 'giveUp' | 'call' | 'done' | 'surrender' }
   | { t: 'bid'; amount: number }
   | { t: 'build' | 'sell' | 'mortgage' | 'unmortgage' | 'place'; space: number }
   | { t: 'strip'; group: number }
   | { t: 'offer'; to: number; give: Side; get: Side };
 export type Event =
   | { e: 'turn' | 'call' | 'between'; p: number }
-  | { e: 'dice'; p: number; dice: [number, number]; double: boolean }
+  | { e: 'dice'; p: number; dice: [number, number]; double: boolean; how?: Throw }
   | { e: 'move'; p: number; from: number; to: number; how: 'walk' | 'back' | 'jail' }
   | { e: 'card'; p: number; deck: number; card: number }
   | { e: 'pay'; from: number; to: number; amount: number; why: Why; space?: number }

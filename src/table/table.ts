@@ -3,7 +3,7 @@
 import { SKILLS, decide, type Skill } from '../engine/bot.ts';
 import { MAX_PLAYERS } from '../engine/board.ts';
 import { RuleError, actor, apply, newGame } from '../engine/engine.ts';
-import type { Action, Event, State } from '../engine/types.ts';
+import type { Action, Event, State, Throw } from '../engine/types.ts';
 
 export type SeatKind = 'phone' | 'screen' | 'bot';
 /** `key` is a scrambled copy of the secret that lets a phone take its seat back. `token` is which playing piece. An empty name means the design supplies one. */
@@ -235,7 +235,7 @@ export class Table {
           if (this.done.includes(id)) return null;
           if (g.room.paused) throw new TableError('paused');
           if (cmd.moves !== g.moves && cmd.a?.t !== 'call' && cmd.a?.t !== 'surrender') { this.tell([]); return null; }
-          return this.play(seat, cmd.a, id);
+          return this.play(seat, cmd.a?.t === 'roll' ? this.fair(cmd.a.how) : cmd.a, id);
         case 'auto': if (!s) throw new TableError('no-seat'); if (!(cmd.on && this.away(s)) && !host) mine(); return { to: { game: this.withSeat(seat, { auto: !!cmd.on }) } };
         case 'sit':
           if (!screen) throw new TableError('screen-only');
@@ -297,6 +297,13 @@ export class Table {
     const seed = this.hooks.seed(), state = newGame(g.seats.length, seed);
     return { to: { game: { ...g, status: 'playing' as const, seed, start: state, state, moves: 0, room: now(g.room) }, replaced }, events: [{ e: 'turn' as const, p: state.turn }] };
   }
+  /** Whose dice may be shaken by this phone (`by`), or by a big screen (null): the player about to roll, or nobody. */
+  shaker(by: string | null) {
+    const { state, seats, room, status } = this.game; if (!state || status !== 'playing' || room.paused || state.phase.k !== 'roll') return NOBODY;
+    const p = actor(state); return (by === null ? seats[p]?.kind === 'screen' : this.seatOf(by) === p) ? p : NOBODY;
+  }
+  /** A person's roll. The throw counts, but so does a number that nobody outside the server knows beforehand, so a throw cannot be worked out. Both are saved with the move. */
+  private fair(how?: Throw): Action { return { t: 'roll', luck: this.hooks.seed(), ...(how && { how: { speed: how.speed, turn: how.turn, spin: how.spin, held: how.held } }) }; }
   private play(p: number, a: Action, id: string) {
     const g = this.game, r = apply(g.state!, p, a), moves = g.moves + 1;
     const game: GameRecord = { ...g, state: r.state, moves, status: r.state.phase.k === 'over' ? 'finished' : 'playing' };

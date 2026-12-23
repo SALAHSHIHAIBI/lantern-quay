@@ -75,7 +75,7 @@ const pass = /^#(\d{6})$/.exec(location.hash)?.[1], own = /^#([hs])\.([A-Z]{4})\
 if (own) location.replace(keep(own[2], own[1] === 'h', own[3], !computer));
 else if (computer && !pass) location.replace(location.pathname.split('/')[2] ? `/play/${code}` : '/');
 else void loadWords('classic').then(w => {
-  words = w; title(); panel = new Panel($('panel'), w, a => cmd({ c: 'act', seat: -1, a, moves: shown!.moves }));
+  words = w; title(); panel = new Panel($('panel'), w, a => cmd({ c: 'act', seat: -1, a, moves: shown!.moves }), n => link.send({ m: 'hold', n }));
   if (pass) { carry(pass); return; }
   $<HTMLInputElement>('code').value = code; $<HTMLInputElement>('name').value = name; show('join'); (code ? $('name') : $('code')).focus();
   token = code ? store.get(`seat-${code}`) : ''; if (token) link.open(); else void myGames().then(g => { $('mine').innerHTML = gameList(words, g); }, () => {});
