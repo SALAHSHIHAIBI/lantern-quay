@@ -8,7 +8,7 @@ import type { ErrorCode } from '../table/protocol.ts';
 export type PhraseKey =
   // What just happened
   | 'e-turn' | 'e-call' | 'e-between' | 'e-dice' | 'e-double' | 'e-walk' | 'e-visit' | 'e-back' | 'e-jail' | 'e-go' | 'e-rent' | 'e-tax' | 'e-fine' | 'e-repairs' | 'e-interest'
-  | 'e-gain' | 'e-cost' | 'e-gift' | 'e-owe' | 'e-bought' | 'e-auctioned' | 'e-auction' | 'e-lot-auction' | 'e-bid' | 'e-pass' | 'e-unsold' | 'e-lot-unsold' | 'e-claim' | 'e-want'
+  | 'e-gain' | 'e-cost' | 'e-gift' | 'e-owe' | 'e-bought' | 'e-auctioned' | 'e-auction' | 'e-lot-auction' | 'e-bid' | 'e-pass' | 'e-leave' | 'e-unsold' | 'e-lot-unsold' | 'e-claim' | 'e-want'
   | 'e-won' | 'e-build' | 'e-build-hotel' | 'e-sell' | 'e-strip' | 'e-mortgage' | 'e-unmortgage' | 'e-offer' | 'e-traded' | 'e-refused'
   | 'e-free-doubles' | 'e-free-fine' | 'e-free-card' | 'e-stay' | 'e-out' | 'e-out-bank' | 'e-quit' | 'b-quit' | 'h-quit' | 'e-over'
   // Things
@@ -18,7 +18,7 @@ export type PhraseKey =
   // A deed
   | 'd-rent' | 'd-set' | 'd-houses' | 'd-hotel' | 'd-station' | 'd-utility' | 'd-utility-n' | 'd-build' | 'd-mortgage' | 'd-price' | 'd-owner' | 'd-unowned'
   // A player's choices: titles, hints and buttons
-  | 't-roll' | 't-again' | 't-jail' | 'h-jail' | 't-manage' | 't-manage-jail' | 't-buy' | 'h-short' | 't-auction' | 't-lot-auction' | 'h-bid' | 'h-no-bid' | 't-claim' | 'h-claim' | 't-place'
+  | 't-roll' | 't-again' | 't-jail' | 'h-jail' | 't-manage' | 't-manage-jail' | 't-buy' | 'h-short' | 't-auction' | 't-lot-auction' | 'h-bid' | 'h-no-bid' | 'h-pass' | 'b-pass' | 'b-leave' | 'q-title' | 'q-leads' | 'q-now' | 'q-in' | 'q-passed' | 'q-short' | 'q-out' | 't-claim' | 'h-claim' | 't-place'
   | 't-transfer' | 'h-transfer' | 't-debt' | 'h-debt' | 't-between' | 'h-between' | 't-out' | 'h-out' | 't-win' | 't-lose' | 'h-build' | 'h-no-deeds' | 'h-stock'
   | 'h-throw' | 'h-throw-stick' | 'b-roll' | 'b-try' | 'b-fine' | 'b-pass-card' | 'b-buy' | 'b-decline' | 'b-build' | 'b-hotel' | 'b-sell' | 'b-strip' | 'b-mortgage' | 'b-unmortgage' | 'b-want' | 'b-skip'
   | 'b-keep' | 'b-lift' | 'b-end' | 'b-call' | 'b-done' | 'b-give-up'

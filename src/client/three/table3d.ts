@@ -177,7 +177,7 @@ export class Table3D implements Stage {
 
   // ---- Dice ----
   private held: Held | null = null;
-  hold(n: number) { if (this.motion === 'off' || this.jumping || this.lost) return; const { felt, dice } = this.look; (this.held ??= new Held(this.dice, this.jobs, this.snd)).hold(n, new Vector3(felt.x, felt.y + 2, felt.z + felt.d * 0.42), dice.size); this.touch(); }
+  hold(n: number, x = 0, y = 0) { if (this.motion === 'off' || this.jumping || this.lost) return; const { felt, dice } = this.look; (this.held ??= new Held(this.dice, this.jobs, this.snd)).hold(n, x, y, new Vector3(felt.x, felt.y + 2, felt.z + felt.d * 0.42), { x: felt.w * 0.42, z: felt.d * 0.45 }, dice.size); this.touch(); }
   onDice(x: number, y: number) {
     const { left, top, width, height } = this.el.getBoundingClientRect(), at = (v: Vector3) => { v.project(this.camera); return { x: left + ((v.x + 1) / 2) * width, y: top + ((1 - v.y) / 2) * height }; };
     return this.dice.some(d => { const a = at(d.position.clone()), b = at(d.position.clone().setY(d.position.y + this.look.dice.size)); return Math.hypot(x - a.x, y - a.y) < Math.max(26, Math.hypot(a.x - b.x, a.y - b.y) * 0.95); });

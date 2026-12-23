@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BOARD, CARDS, HOTEL, JAIL, N, PASS_CARD, groupSpaces, priceOf } from '../src/engine/board.ts';
-import { RuleError, actor, apply, check, minBid, newGame, options, rent, unmortgageCost } from '../src/engine/engine.ts';
+import { bidding, RuleError, actor, apply, check, minBid, newGame, options, rent, unmortgageCost } from '../src/engine/engine.ts';
 import { next } from '../src/engine/rng.ts';
 import type { Action, Event, Side, State, Throw } from '../src/engine/types.ts';
 import { invariants } from './helpers.ts';
@@ -80,6 +80,13 @@ test('7 auction: anyone may bid, including the player who declined, and passing 
   s = go(s, { t: 'bid', amount: 10 }); s = t(s, 'pass'); assert.equal(actor(s), 0); s = go(s, { t: 'bid', amount: 11 });
   assert.equal(actor(s), 1); s = t(s, 'pass'); assert.equal(actor(s), 2, 'back in after a new bid'); s = t(s, 'pass');
   assert.deepEqual([s.deeds[39].owner, s.players[0].cash, s.phase.k], [0, 1489, 'manage']);
+});
+test('7 auction: leaving is for good, may be done at any moment, and everyone can see who is still in', () => {
+  let s = t(land(table(4), 39), 'decline'); const where = () => [0, 1, 2, 3].map(q => bidding(s, q)).join(); assert.equal(where(), 'in,now,in,in');
+  s = go(s, { t: 'leave' }, 3); assert.equal(actor(s), 1, 'still the same go'); assert.equal(where(), 'in,now,in,out'); no(s, { t: 'leave' }, 'out-of-auction', 3); no(s, { t: 'pass' }, 'not-turn', 2);
+  s = go(s, { t: 'bid', amount: 10 }); assert.equal(where(), 'in,leads,now,out'); no(s, { t: 'leave' }, 'leading', 1); s = t(s, 'pass'); assert.equal(where(), 'now,leads,passed,out');
+  s = go(s, { t: 'bid', amount: 20 }); assert.equal(actor(s), 1); s = t(s, 'leave'); assert.equal(actor(s), 2, 'back in after a new bid'); s = t(s, 'leave'); assert.deepEqual([s.deeds[39].owner, s.players[0].cash, s.phase.k], [0, 1480, 'manage']); assert.equal(bidding(s, 0), null); no(s, { t: 'leave' }, 'not-now');
+  s = t(land(table(3), 39), 'decline'); s.players[0].cash = 5; assert.equal(where().slice(0, 9), 'short,now'); s = go(go(s, { t: 'leave' }, 2), { t: 'leave' }); assert.deepEqual([s.deeds[39].owner, last.map(e => e.e).join()], [-1, 'leave,unsold']);
 });
 test('7 auction: with no bids the deed stays with the bank, and a double still rolls again', () => {
   let s = land(table(2), 39, 2, 2); s = t(t(t(s, 'decline'), 'pass'), 'pass'); assert.deepEqual([s.deeds[39].owner, s.phase.k], [-1, 'roll']);

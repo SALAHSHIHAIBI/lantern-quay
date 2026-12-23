@@ -17,7 +17,7 @@ export const REFUSALS = [
   'not-owner', 'streets-only', 'need-group', 'group-mortgaged', 'has-hotel', 'build-evenly', 'no-houses', 'no-hotels', 'cannot-place',
   'already-mortgaged', 'not-mortgaged', 'sell-first', 'nothing-to-sell', 'sell-evenly', 'few-houses', 'sell-singly', 'no-group', 'can-raise',
   'pick-player', 'bad-offer', 'both-give', 'trade-buildings', 'trade-short',
-  'give-cash', 'get-cash', 'give-pass', 'get-pass', 'give-deed', 'get-deed', 'give-interest', 'get-interest', 'finish-first',
+  'give-cash', 'get-cash', 'give-pass', 'get-pass', 'give-deed', 'get-deed', 'give-interest', 'get-interest', 'finish-first', 'out-of-auction', 'leading',
 ] as const;
 export type Refusal = (typeof REFUSALS)[number];
 export type Lot = 'deed' | 'house' | 'hotel';
@@ -26,7 +26,7 @@ export type Phase =
   /** Someone other than the player about to roll is building or dealing between turns. */
   | { k: 'between'; act: number }
   | { k: 'buy'; space: number }
-  /** For a house or hotel, `space` is where the player who asked for it wants it. */
+  /** For a house or hotel, `space` is where the player who asked for it wants it. `who` is everyone still in: leaving takes a player off it, while `passed` only lasts until the next bid. */
   | { k: 'auction'; lot: Lot; space: number; bid: number; leader: number; act: number; passed: number[]; who: number[] }
   /** The bank is short of buildings: does anyone else want this one? */
   | { k: 'claim'; lot: Lot; space: number; by: number; act: number; ask: number[]; want: number[] }
@@ -53,7 +53,7 @@ export interface Throw { speed: number; turn: number; spin: number; held: number
 export type Action =
   /** `luck` is a fresh secret number the table adds when a person rolls. With `how` it decides the dice, so every throw counts but none can be aimed. */
   | { t: 'roll'; how?: Throw; luck?: number }
-  | { t: 'payFine' | 'usePass' | 'buy' | 'decline' | 'pass' | 'want' | 'skip' | 'accept' | 'reject' | 'keep' | 'lift' | 'endTurn' | 'giveUp' | 'call' | 'done' | 'surrender' }
+  | { t: 'payFine' | 'usePass' | 'buy' | 'decline' | 'pass' | 'leave' | 'want' | 'skip' | 'accept' | 'reject' | 'keep' | 'lift' | 'endTurn' | 'giveUp' | 'call' | 'done' | 'surrender' }
   | { t: 'bid'; amount: number }
   | { t: 'build' | 'sell' | 'mortgage' | 'unmortgage' | 'place'; space: number }
   | { t: 'strip'; group: number }
@@ -66,7 +66,7 @@ export type Event =
   | { e: 'pay'; from: number; to: number; amount: number; why: Why; space?: number }
   | { e: 'owe'; p: number; amount: number; why: Why; space?: number }
   | { e: 'deed'; p: number; space: number; price: number; how: 'bought' | 'auction' }
-  | { e: 'auction'; lot: Lot; space: number } | { e: 'bid'; p: number; amount: number } | { e: 'pass'; p: number } | { e: 'unsold'; lot: Lot; space: number }
+  | { e: 'auction'; lot: Lot; space: number } | { e: 'bid'; p: number; amount: number } | { e: 'pass' | 'leave'; p: number } | { e: 'unsold'; lot: Lot; space: number }
   | { e: 'claim'; p: number; lot: Lot } | { e: 'want'; p: number; lot: Lot } | { e: 'won'; p: number; lot: Lot; price: number }
   | { e: 'build' | 'sell' | 'mortgage' | 'unmortgage'; p: number; space: number }
   | { e: 'strip'; p: number; group: number }

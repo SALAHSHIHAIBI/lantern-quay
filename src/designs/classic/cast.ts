@@ -29,8 +29,8 @@ export async function cast(words: Words): Promise<CastLook> {
         c.fillStyle = '#d9d2bd'; c.fillRect(0, 0, 2048, 512); const g = c.createLinearGradient(0, 0, 0, 512); g.addColorStop(0, '#0003'); g.addColorStop(0.4, '#0000'); g.addColorStop(1, '#0002'); c.fillStyle = g; c.fillRect(0, 0, 2048, 512);
         for (let k = 0; k <= 16; k++) { const y = 496 - k * 30, long = k % 2 === 0; c.fillStyle = long ? '#2b3034' : '#2b303466'; c.fillRect(0, y, 2048, long ? 4 : 2); if (long && k && k < 16) { c.font = `700 24px ${TITLE}`; for (const x of [24, 520, 1016, 1512, 1990]) c.fillText(`${k / 2}`, x, y - 6); } }
       });
-      const g = new Group(), wall = new Mesh(new PlaneGeometry(24, 6), new MeshStandardMaterial({ map, roughness: 0.95 })), floor = new Mesh(new PlaneGeometry(24, 6), new MeshStandardMaterial({ color: '#5b5348', roughness: 0.9 }));
-      wall.position.set(0, 3, -1.1); wall.receiveShadow = true; floor.rotation.x = -Math.PI / 2; floor.position.z = 1.9; floor.receiveShadow = true; g.add(wall, floor); return g;
+      const g = new Group(), wall = new Mesh(new PlaneGeometry(24, 6), new MeshStandardMaterial({ map, roughness: 0.95 })), floor = new Mesh(new PlaneGeometry(24, 24), new MeshStandardMaterial({ color: '#5b5348', roughness: 0.9 }));
+      wall.position.set(0, 3, -1.1); wall.receiveShadow = true; floor.rotation.x = -Math.PI / 2; floor.position.z = 10.9; floor.receiveShadow = true; g.add(wall, floor); return g;
     },
     board(n, name, alias, color) {
       const map = canvas(512, 256, c => {

@@ -175,7 +175,7 @@ export function createApp(o: Options) {
       catch (e) { const code = errorCode(e); if (!code) throw e; send(c, { m: 'error', code, id }); }
     } else if (msg?.m === 'shown' && t) t.table.showed(c.n, Number(msg.seq), !!msg.idle);
     else if (msg?.m === 'hold' && t) {
-      const p = t.table.shaker(c.screen ? null : c.key), n = Math.max(-1, Math.min(100, Math.round(Number(msg.n)) || 0)); if (p >= 0) for (const x of t.clients) if (x !== c) send(x, { m: 'hold', p, n });
+      const p = t.table.shaker(c.screen ? null : c.key), whole = (v: unknown, low: number) => Math.max(low, Math.min(100, Math.round(Number(v)) || 0)), n = whole(msg.n, -1), x = whole(msg.x, -100), y = whole(msg.y, -100); if (p >= 0) for (const to of t.clients) if (to !== c) send(to, { m: 'hold', p, n, x, y });
     } else if (msg?.m === 'recent' && t) send(c, { m: 'recent', games: await store.recent(t.code) });
     else throw new TableError('bad-message');
   }

@@ -1,12 +1,12 @@
 import { BOARD, GROUPS, groupSpaces } from '../engine/board.ts';
-import { actor, deedsOf, ownsGroup, worth } from '../engine/engine.ts';
+import { actor, bidding, deedsOf, ownsGroup, worth } from '../engine/engine.ts';
 import type { Event, Phase, Side } from '../engine/types.ts';
 import type { RecentGame, ToClient } from '../table/protocol.ts';
 import { PACES, type Command, type Pace, type View } from '../table/table.ts';
 import { clip, type RemarkKey, type SceneModule, type Words } from './contract.ts';
 import { listen, moveFocus } from './input.ts';
 import { Link, designFile, loadSounds, loadWords, myGames, redeem, store } from './link.ts';
-import { Panel, deedCard } from './panel.ts';
+import { Panel, bidState, deedCard } from './panel.ts';
 import { Stick } from './throw.ts';
 import { Picker } from './pick.ts';
 import type { Lineup } from './three/cast.ts';
@@ -124,7 +124,7 @@ async function showEvent(e: Event, v: View, before: View | null, row: number) {
     case 'build': { const cost = (cash[e.p] ?? 0) - s.players[e.p].cash; if (cost > 0) money(e.p, -cost); play('build'); if (!built) remark(v, e.p, 'build'); await b?.build(s, e.space, built++ > 0); return; }
     case 'traded': { const t = before?.game?.phase; if (t?.k === 'trade') await showTrade(v, t); else await wait(1300); return; }
     case 'bid': play('bid'); await wait(700); return;
-    case 'pass': await wait(500); return;
+    case 'pass': case 'leave': await wait(500); return;
     case 'over': play('win'); await wait(1500); return;
     default: await wait(1300);
   }
@@ -155,9 +155,9 @@ function mark(p: number) { [...$('players').children].forEach((el, i) => el.clas
 function drawPlayers(v: View) {
   const s = v.game!, now = actor(s);
   $('players').innerHTML = s.players.map((p, i) => {
-    const seat = v.seats[i], state = p.out ? say(words, 's-out') : !seat.online ? 'Away' : seat.auto ? 'Computer is playing' : p.jail ? say(words, 's-jail') : `Worth ${words.money(worth(s, i))}`;
+    const seat = v.seats[i], sale = bidding(s, i), state = p.out ? say(words, 's-out') : sale ? bidState(words, s, i) : !seat.online ? 'Away' : seat.auto ? 'Computer is playing' : p.jail ? say(words, 's-jail') : `Worth ${words.money(worth(s, i))}`;
     const sets = GROUPS.map((_, g) => { const n = groupSpaces(g).filter(j => s.deeds[j].owner === i).length; return n ? `<i class="${ownsGroup(s, i, g) ? 'full' : ''}" style="background:${words.groups[g].color}">${n}</i>` : ''; }).join('') + (['station', 'utility'] as const).map(k => { const list = deedsOf(s, i).filter(j => BOARD[j].kind === k); return list.length ? `<i style="background:${k === 'station' ? words.kinds.stationColor : words.kinds.utilityColor}">${list.length}</i>` : ''; }).join('');
-    return `<div class="${i === now ? 'now' : ''} ${p.out ? 'out' : ''}">${badge(words, seat.token)}<b>${esc(nameOf(words, seat))}</b><strong>${words.money(p.cash)}</strong><small>${esc(state)}</small><span>${sets}</span></div>`;
+    return `<div class="${i === now ? 'now' : ''} ${p.out ? 'out' : ''} ${sale ? `q-${sale}` : ''}">${badge(words, seat.token)}<b>${esc(nameOf(words, seat))}</b><strong>${words.money(p.cash)}</strong><small>${esc(state)}</small><span>${sets}</span></div>`;
   }).join('');
 }
 const gives = (x: Side) => [...x.deeds.map(i => chip(words, i) + esc(words.spaces[i])), ...(x.cash ? [words.money(x.cash)] : []), ...(x.passes ? [`${x.passes} × ${esc(say(words, 'pass-card'))}`] : [])].map(t => `<li>${t}</li>`).join('');
@@ -172,9 +172,9 @@ function away(v: View, now: number) {
   el.innerHTML = `${mode === 'host' ? qr(invite) : ''}<div><h3>${who} is away</h3><p>${mode === 'host' ? `Scan to come back, or enter <b>${esc(v.code)}</b>. ` : ''}${alone ? 'The game is saved, and waits.' : 'The computer plays for them soon, until they are back.'}</p></div>${mode === 'host' && s.kind === 'phone' ? `<button class="main" ${c({ c: 'sit', seat: now })}>Play for ${who} on this screen</button>` : ''}${mode === 'watch' ? '' : `<button ${c({ c: 'auto', seat: now, on: true })}>Let the computer play for ${who}</button>`}`;
   if (was && !menuOpen && $('local').hidden) focusFirst(el);
 }
-const local = new Panel($('local'), null as unknown as Words, a => view?.game && link.cmd({ c: 'act', seat: mine(view), a, moves: view.moves }), n => { shake(n); link.send({ m: 'hold', n }); });
+const local = new Panel($('local'), null as unknown as Words, a => view?.game && link.cmd({ c: 'act', seat: mine(view), a, moves: view.moves }), (n, x, y) => { shake(n, x, y); link.send({ m: 'hold', n, x, y }); });
 /** The dice on the board move in the hand of whoever is about to throw, here or on their phone. */
-function shake(n: number) { if (!busy && !queue.length) board?.hold(n); }
+function shake(n: number, x: number, y: number) { if (!busy && !queue.length) board?.hold(n, x, y); }
 function render(v: View) {
   const s = v.game; $('menubtn').hidden = false; $('away').hidden = true; const stopped = !!s && !!v.room.paused, room = $('room'), newly = room.hidden; room.hidden = !stopped; if (stopped) { room.innerHTML = `<div>${roomCard(words, v)}<button data-m="copy">Copy the link for friends</button></div>`; if (newly && !menuOpen) focusFirst(room); } $('players').hidden = $('side').hidden = !s;
   if (!s) { cash = []; pieces = ''; board?.players([]); board?.sync(null, -1); board?.highlight(null); fit(); $('feed').innerHTML = ''; lobby(v); if (menuOpen) menu(); return; }
@@ -347,7 +347,7 @@ const link = new Link(() => (mode === 'host' ? { m: 'host', ...saved() } : mode 
   else if (m.m === 'view' && mode === 'guest' && token && m.v.you < 0) out('You are no longer at this table');
   else if (m.m === 'shared') { pass = m.pass; sheet = 'share'; menu(); focusFirst($('menu')); }
   else if (m.m === 'view') { knocks = m.knocks; $('knocks').innerHTML = knockList(words, m.v, knocks); { const fresh = $('knocks').hidden && knocks.length; $('knocks').hidden = !knocks.length; if (fresh) { play('bid'); if (!menuOpen && !(m.v.game && !m.v.room.paused) && document.activeElement?.tagName !== 'INPUT') focusFirst($('knocks')); } } const kind = `${m.v.code}${m.v.status}`; if (!m.v.game && kind !== watching) link.send({ m: 'recent' }); watching = kind; queue.push(m.v); void pump(); }
-  else if (m.m === 'hold') shake(m.n);
+  else if (m.m === 'hold') shake(m.n, m.x, m.y);
   else if (m.m === 'recent') { recent = m.games; if (view && !view.game) lobby(view); }
   else if (m.m === 'error' && words) { if (mode !== 'host' && !view) { link.stop(); void ask(words.errors[m.code]); return; } note(words.errors[m.code]); local.free(); }
 }, up => note(up ? '' : 'Reconnecting…', !up));

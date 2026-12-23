@@ -173,12 +173,21 @@ test('only the host sets the pace and how trades are shown, and starting, pausin
 test('a throw: everyone sees the dice being shaken and thrown, only by whoever rolls, and nobody can choose their luck', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'saves-')), store = new Store(await openEmbedded(folder)); const s = await serve(undefined, { store }), tv = await s.link(), a = await s.link(), b = await s.link(), h = await host(tv); await join1(a, h.code, 'Ann'); await join1(b, h.code, 'Ben'); await tv.cmd({ c: 'start' });
   await a.until(() => a.view.game); await b.until(() => b.view.game); const p = a.view.game!.turn, [me, other] = p ? [b, a] : [a, b];
-  other.send({ m: 'hold', n: 90 }); tv.send({ m: 'hold', n: 80 }); me.send({ m: 'hold', n: 250 }); assert.deepEqual(await tv.get('hold'), { m: 'hold', p, n: 100 }); assert.ok(!tv.log.some(m => m.m === 'hold'));
+  other.send({ m: 'hold', n: 90, x: 0, y: 0 }); tv.send({ m: 'hold', n: 80, x: 0, y: 0 }); me.send({ m: 'hold', n: 250, x: -40.4, y: 'far' as unknown as number }); assert.deepEqual(await tv.get('hold'), { m: 'hold', p, n: 100, x: -40, y: 0 }); assert.ok(!tv.log.some(m => m.m === 'hold'));
   const how = { speed: 70, turn: 20, spin: -5, held: 900 }; assert.equal(await me.cmd({ c: 'act', seat: p, a: { t: 'roll', how: { ...how, speed: 900 } }, moves: 0 }), 'unknown');
   assert.equal(await me.cmd({ c: 'act', seat: p, a: { t: 'roll', how: { ...how, extra: 'x' } as typeof how, luck: 1 }, moves: 0 }), 'ok'); const e = await tv.until(() => tv.log.flatMap(m => (m.m === 'view' ? m.v.events : [])).find(x => x.e === 'dice')); assert.deepEqual((e as { how: object }).how, how); assert.ok(!JSON.stringify(tv.log).includes('luck'));
   // The move is saved with the throw and the luck, so the game can be played again exactly.
   const g = (await store.table(h.code))!.game, [act] = await store.actions(g.id), saved = act.action as Extract<Action, { t: 'roll' }>; assert.deepEqual(saved.how, how); assert.ok(saved.luck! > 1); assert.deepEqual(apply(g.start!, act.seat, saved).state.dice, g.state!.dice);
   await s.app.close(); rmSync(folder, { recursive: true, force: true });
+});
+test('an auction: a player leaves before it is their go, that does not spoil a bid on its way, and nobody asks them again', async () => {
+  const s = await serve(), tv = await s.link(), a = await s.link(), b = await s.link(), c = await s.link(), h = await host(tv), all = [a, b, c]; for (const [i, l] of all.entries()) await join1(l, h.code, 'ABC'[i]); await tv.cmd({ c: 'start' }); await c.until(() => c.view.game);
+  const now = async () => { const v = await tv.until(() => all.every(l => l.view.moves === tv.view.moves) && tv.view); return { v, p: actor(v.game!), me: all[actor(v.game!)] }; }, act = (l: Link, a: Action, moves = l.view.moves) => l.cmd({ c: 'act', seat: all.indexOf(l), a, moves });
+  for (let k = 0; ; k++) { const { v, me } = await now(), ph = v.game!.phase.k; assert.ok(k < 200); if (ph === 'auction') break; assert.equal(await act(me, ph === 'buy' ? { t: 'decline' } : decide({ ...v.game!, offers: 9 })), 'ok'); }
+  const { v, p, me } = await now(), other = all[(p + 1) % 3], third = all[(p + 2) % 3]; assert.equal(await act(other, { t: 'pass' }), 'not-turn'); assert.equal(await act(other, { t: 'leave' }), 'ok');
+  assert.equal(await act(me, { t: 'bid', amount: 10 }, v.moves), 'ok'); await third.until(() => { const ph = third.view.game!.phase; return ph.k === 'auction' && ph.bid === 10; }); const n = await now(); assert.equal(n.me, third, 'whoever left is passed over'); assert.equal(await act(me, { t: 'leave' }), 'leading'); assert.equal(await act(other, { t: 'leave' }), 'out-of-auction');
+  // A bid that somebody else has already beaten is still too old.
+  assert.equal(await act(third, { t: 'bid', amount: 20 }), 'ok'); await now(); const moves = tv.view.moves; assert.equal(await act(me, { t: 'pass' }, v.moves), 'ok'); assert.equal(tv.view.moves, moves); await s.app.close();
 });
 test('pieces: the first to settle on one has it, and whoever was only handed it gets the one that comes free', async () => {
   const s = await serve(), tv = await s.link(), a = await s.link(), b = await s.link(), h = await host(tv); await join1(a, h.code, 'Ann'); await join1(b, h.code, 'Ben'); await tv.cmd({ c: 'addBot', skill: 'easy' }); const have = () => tv.view.seats.map(x => x.token);

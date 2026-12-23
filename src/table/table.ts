@@ -240,7 +240,7 @@ export class Table {
           if (screen && s?.kind !== 'screen') throw new TableError('other-seat');
           if (this.done.includes(id)) return null;
           if (g.room.paused) throw new TableError('paused');
-          if (cmd.moves !== g.moves && cmd.a?.t !== 'call' && cmd.a?.t !== 'surrender') { this.tell([]); return null; }
+          if (cmd.moves !== g.moves && cmd.moves < this.since && !['call', 'surrender', 'leave'].includes(cmd.a?.t)) { this.tell([]); return null; }
           return this.play(seat, cmd.a?.t === 'roll' ? this.fair(cmd.a.how) : cmd.a, id);
         case 'auto': if (!s) throw new TableError('no-seat'); if (!(cmd.on && this.away(s)) && !host) mine(); return { to: { game: this.withSeat(seat, { auto: !!cmd.on }) } };
         case 'sit':
@@ -315,11 +315,15 @@ export class Table {
   }
   /** A person's roll. The throw counts, but so does a number that nobody outside the server knows beforehand, so a throw cannot be worked out. Both are saved with the move. */
   private fair(how?: Throw): Action { return { t: 'roll', luck: this.hooks.seed(), ...(how && { how: { speed: how.speed, turn: how.turn, spin: how.spin, held: how.held } }) }; }
+  /** Since this move, players have only left an auction out of turn. That does not spoil a bid that was on its way. */ private since = Infinity;
   private play(p: number, a: Action, id: string) {
-    const g = this.game, r = apply(g.state!, p, a), moves = g.moves + 1;
+    const g = this.game, r = apply(g.state!, p, a), moves = g.moves + 1; if (a.t !== 'leave' || p === actor(g.state!)) this.since = moves;
     const game: GameRecord = { ...g, state: r.state, moves, status: r.state.phase.k === 'over' ? 'finished' : 'playing' };
     return { to: { game, act: { n: moves, id, p, a } }, events: r.events };
   }
+
+  /** Playing for somebody who may come back: it never leaves an auction for them. */
+  private steady(s: Seat, a: Action): Action { return a.t === 'leave' && s.kind !== 'bot' ? { t: 'pass' } : a; }
 
   /** Works out who is next and, when that is a computer player or someone who has gone, plays for them after a pause. */
   private schedule() {
@@ -342,7 +346,7 @@ export class Table {
     if (!wait) return;
     this.timer = setTimeout(() => {
       this.timer = null; if (away) this.absent.add(p);
-      this.change(() => (this.game === g ? this.play(p, decide(g.state!, s.skill), this.hooks.id()) : null))
+      this.change(() => (this.game === g ? this.play(p, this.steady(s, decide(g.state!, s.skill)), this.hooks.id()) : null))
         .catch(e => { if (!this.closed) { console.error('Computer player failed', g.code, e); this.timer = setTimeout(() => this.schedule(), 5000); } });
     }, wait);
   }

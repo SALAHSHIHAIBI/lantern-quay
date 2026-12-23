@@ -1,6 +1,6 @@
 // One player's controls. A phone shows this full screen, and the big screen shows it for players who share it.
 import { BOARD, GROUPS, HOTEL, JAIL_FEE, STATION_RENT, UTILITY_MULT, groupSpaces, priceOf } from '../engine/board.ts';
-import { actor, check, deedsOf, groupOf, houseCost, interest, minBid, mortgageValue, options, ownsGroup, rent, unmortgageCost } from '../engine/engine.ts';
+import { actor, bidding, check, deedsOf, groupOf, houseCost, interest, minBid, mortgageValue, options, ownsGroup, rent, unmortgageCost } from '../engine/engine.ts';
 import type { Action, Side, State } from '../engine/types.ts';
 import type { View } from '../table/table.ts';
 import type { Words } from './contract.ts';
@@ -28,6 +28,12 @@ export function deedCard(w: Words, i: number, s: State | null, names: string[]):
   const who = !d || d.owner < 0 ? `${say(w, 'd-unowned')}, ${m(b.price)}` : say(w, 'd-owner', { p: names[d.owner] }) + (d.mortgaged ? `. ${say(w, 'mortgaged')}` : '');
   return `<div class="deed"><h3 style="--c:${colorOf(w, i)}">${esc(w.spaces[i])}</h3><p>${esc(who)}</p><dl>${rows.map(([k, v, on]) => `<div class="${on ? 'on' : ''}"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div>`;
 }
+/** Who is still in the auction, and who has left it. */
+export function bidders(w: Words, s: State, tokens: number[], names: string[], me: number): string {
+  const ph = s.phase; if (ph.k !== 'auction') return '';
+  return `<h3>${esc(say(w, 'q-title'))}</h3><ul class="bidders">${s.players.flatMap((p, i) => (p.out ? [] : [`<li class="q-${bidding(s, i)}">${badge(w, tokens[i])}<b>${esc(names[i])}${i === me ? ' (you)' : ''}</b><small>${esc(bidState(w, s, i))}</small></li>`])).join('')}</ul>`;
+}
+export const bidState = (w: Words, s: State, i: number) => say(w, `q-${bidding(s, i)!}`, { n: s.phase.k === 'auction' ? w.money(s.phase.bid) : '' });
 const pips = (w: Words, l: number) => (l === HOTEL ? '<i class="pip hotel"></i>' : '<i class="pip"></i>'.repeat(l));
 
 export class Panel {
@@ -38,16 +44,16 @@ export class Panel {
   /** Holds the dice when it is time to roll. */ hand: Hand;
   /** On a phone the board is one more tab. This hears whether it is the open one. */ onboard: ((on: boolean) => void) | null = null; /** Goes in the top line. */ head = '';
   /** `hold` hears how hard the dice are being shaken, or -1 when they are put back. */
-  constructor(root: HTMLElement, w: Words, act: (a: Action) => void, hold: (n: number) => void) {
+  constructor(root: HTMLElement, w: Words, act: (a: Action) => void, hold: (n: number, x: number, y: number) => void) {
     this.root = root; this.w = w;
     // One press, one action: ignore more presses until the table answers.
     this.act = a => { if (root.classList.contains('busy')) return; root.classList.add('busy'); clearTimeout(this.timer); this.timer = window.setTimeout(() => this.free(), 5000); act(a); };
-    this.hand = new Hand(root, () => this.rolls, { hold, drop: () => hold(-1), toss: how => this.act({ t: 'roll', how }) });
+    this.hand = new Hand(root, () => this.rolls, { hold, drop: () => { hold(-1, 0, 0); this.draw(); }, toss: how => this.act({ t: 'roll', how }) });
     root.addEventListener('click', e => { const b = (e.target as Element).closest<HTMLButtonElement>('button[data-id]'); if (b && !b.disabled) this.handlers.get(b.dataset.id!)?.(); });
   }
   /** Opens the controls again. */
   home() { if (this.tab === 'board') { this.tab = 'play'; this.draw(); } }
-  free() { this.root.classList.remove('busy'); }
+  free() { this.root.classList.remove('busy'); this.hand.rest(); }
   /** This player may throw now. */
   get rolls() { const v = this.view; return !!v?.game && !v.room.paused && !this.root.hidden && !this.root.classList.contains('busy') && check(v.game, this.seat, { t: 'roll' }) === null; }
   /** Controller "back": leave a tab, or report that there was nothing to leave. */
@@ -58,8 +64,10 @@ export class Panel {
     // Building and trading go on across several presses, so those tabs stay open while it is still your move.
     if (key !== this.key) { const same = this.key.split(':').slice(0, 2).join() === key.split(':').slice(0, 2).join() && ['roll', 'manage', 'between', 'debt'].includes(ph.k); this.key = key; if (this.tab !== 'board' && (!same || ph.k === 'debt')) this.tab = 'play'; this.sure = this.leaving = false; this.give = blank(); this.get = blank(); this.root.querySelector('.body')?.scrollTo(0, 0); }
     if (ph.k === 'auction') this.bid = Math.max(this.bid, minBid(ph.bid)); else this.bid = 0;
-    if (this.hand.holding && !this.rolls) this.hand.cancel(); this.draw();
+    // The cup stays the same thing while it is held, because a finger that loses what it touched can lose the dice.
+    if (this.hand.holding && this.rolls) return; this.hand.cancel(); this.draw();
   }
+  private get tokens() { return this.view!.seats.map(s => s.token); }
   private btn(id: string, label: string, fn: () => void, cls = '', off: string | null = null) { this.handlers.set(id, fn); return `<button data-id="${id}" class="${cls}" ${off ? `disabled title="${esc(off)}"` : ''}>${label}</button>`; }
   private why(a: Action) { const e = check(this.view!.game!, this.seat, a); return e && this.w.errors[e]; }
   private do(id: string, label: string, a: Action, cls = '') { return this.btn(id, esc(label), () => this.act(a), cls, this.why(a)); }
@@ -84,8 +92,8 @@ export class Panel {
     if (!mine) {
       const a = actor(s), space = ph.k === 'auction' || ph.k === 'buy' ? ph.space : me.pos;
       const what = ph.k === 'auction' ? `${ph.lot === 'deed' ? t('t-auction', { space: w.spaces[ph.space] }) : t('t-lot-auction', { thing: t(ph.lot) })}. ${ph.leader < 0 ? t('h-no-bid') : t('h-bid', { p: names[ph.leader], n: m(ph.bid) })}` : ph.k === 'trade' ? `${names[a]} is looking at a trade` : ph.k === 'debt' ? `${names[a]} is raising money` : ph.k === 'between' ? t('e-between', { p: names[a] }) : t('e-turn', { p: names[a] });
-      const asked = s.calls.includes(p), call = this.why({ t: 'call' });
-      return `<h2>${esc(what)}</h2>${acts(this.btn('call', esc(asked ? w.errors['already-next'] : t('b-call')), () => this.act({ t: 'call' }), '', call))}${deedCard(w, space, s, names)}`;
+      const asked = s.calls.includes(p), call = this.why({ t: 'call' }), leave: Action = { t: 'leave' }, sale = ph.k === 'auction' ? bidders(w, s, this.tokens, names, p) + (check(s, p, leave) ? '' : acts(this.do('leave-bid', t('b-leave'), leave))) : '';
+      return `<h2>${esc(what)}</h2>${sale}${acts(this.btn('call', esc(asked ? w.errors['already-next'] : t('b-call')), () => this.act({ t: 'call' }), '', call))}${deedCard(w, space, s, names)}`;
     }
     switch (ph.k) {
       case 'buy': {
@@ -95,7 +103,7 @@ export class Panel {
       case 'auction': {
         const low = minBid(ph.bid), set = (n: number) => { this.bid = Math.max(low, Math.min(me.cash, n)); this.draw(); }, step = (n: number) => this.btn(`up${n}`, `${n < 0 ? '−' : '+'}${Math.abs(n)}`, () => set(this.bid + n));
         return h(ph.lot === 'deed' ? 't-auction' : 't-lot-auction', { space: w.spaces[ph.space], thing: t(ph.lot === 'hotel' ? 'hotel' : 'house') }) + (ph.leader < 0 ? hint('h-no-bid') : hint('h-bid', { p: names[ph.leader], n: m(ph.bid) }))
-          + `<div class="step">${step(-10)}${step(-1)}<b>${m(this.bid)}</b>${step(1)}${step(10)}${step(50)}</div>` + acts(this.do('bid', `Bid ${m(this.bid)}`, { t: 'bid', amount: this.bid }, 'main'), this.do('pass', 'Pass', { t: 'pass' })) + (ph.lot === 'deed' ? deedCard(w, ph.space, s, names) : '');
+          + `<div class="step">${step(-10)}${step(-1)}<b>${m(this.bid)}</b>${step(1)}${step(10)}${step(50)}</div>` + `<div class="acts pair">${this.do('bid', `Bid ${m(this.bid)}`, { t: 'bid', amount: this.bid }, 'main')}${this.do('pass', t('b-pass'), { t: 'pass' })}${this.do('leave-bid', t('b-leave'), { t: 'leave' })}</div>` + bidders(w, s, this.tokens, names, p) + hint('h-pass') + (ph.lot === 'deed' ? deedCard(w, ph.space, s, names) : '');
       }
       case 'claim': return h('t-claim', { thing: t(ph.lot === 'hotel' ? 'hotel' : 'house') }) + hint('h-claim', { p: names[ph.by] }) + acts(this.do('want', t('b-want'), { t: 'want' }, 'main'), this.do('skip', t('b-skip'), { t: 'skip' }));
       case 'place': return h('t-place', { thing: t(ph.lot === 'hotel' ? 'hotel' : 'house') }) + acts(...options(s, p).map((a, k) => (a.t === 'place' ? this.do(`p${k}`, w.spaces[a.space], a) : '')));

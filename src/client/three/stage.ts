@@ -22,8 +22,8 @@ export interface Stage {
   rest(): void; focus(p: number): Promise<void>;
   /** With `how`, the dice go the way somebody threw them. Which numbers come up is already settled. */
   roll(p: number, want: [number, number], seed?: number, how?: Throw): Promise<void>;
-  /** Somebody has the dice in their hand and shakes them this hard: 0 to 100, or -1 to put them back. */
-  hold(n: number): void;
+  /** Somebody has the dice in their hand and shakes them this hard: 0 to 100, or -1 to put them back. `x` and `y` are where the hand is, -100 to 100. */
+  hold(n: number, x: number, y: number): void;
   /** Whether a point of the window is on the dice. */
   onDice(x: number, y: number): boolean;
   move(p: number, to: number, how: 'walk' | 'back' | 'jail'): Promise<void>;

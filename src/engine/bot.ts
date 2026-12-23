@@ -113,7 +113,7 @@ export function decide(s: State, skill: Skill = 'steady'): Action {
       }
       const amount = Math.max(minBid(bid), Math.min(bid + (bid < max / 2 ? 30 : 10), Math.floor(max)));
       const a: Action = { t: 'bid', amount };
-      return amount <= max && check(s, p, a) === null ? a : { t: 'pass' };
+      return amount <= max && check(s, p, a) === null ? a : { t: 'leave' }; // its top price does not change, so it has no reason to stay
     }
     case 'between': return { t: 'done' };
   }

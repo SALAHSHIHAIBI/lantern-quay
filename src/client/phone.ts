@@ -7,7 +7,7 @@ import { Panel } from './panel.ts';
 import { Picker } from './pick.ts';
 import { esc } from './say.ts';
 import { answer, gameList, gone, isPhone, knockList, linkCard, privateLink, roomCard, seatList, shareCard, upToDate } from './shared.ts';
-import { useSounds } from './sound.ts';
+import { play, useSounds, wake } from './sound.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 let code = decodeURIComponent(location.pathname.split('/')[2] ?? '').toUpperCase().slice(0, 4) || lastTable(), name = store.get('name'), token = '', wasMine = false, held: View | null = null, shown: View | null = null, noteTimer = 0;
@@ -51,7 +51,7 @@ async function draw() {
   if (v.you < 0) { leave('You are no longer at this table'); return; }
   if (v.game && v.room.paused) { show('room'); wasMine = false; $('room').innerHTML = `${roomCard(words, v)}<div class="more"><button data-x="invite">Send friends the link</button><button data-x="home">Go to the start page</button></div>`; return; }
   if (v.game) {
-    show('panel'); const over = v.game.phase.k === 'over', mine = actor(v.game) === v.you;
+    show('panel'); useSounds(words); const over = v.game.phase.k === 'over', mine = actor(v.game) === v.you;
     panel.update(v, v.you, (v.seats[v.you].auto ? '<div class="acts"><button data-x="resume" class="main">The computer is playing for you. Take over</button></div>' : over && v.host ? '<div class="acts"><button data-x="again" class="main">Play again</button><button data-x="lobby">Change players</button></div>' : ''));
     if (mine && !wasMine && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(120); wasMine = mine; return;
   }
@@ -94,7 +94,9 @@ const pass = /^#(\d{6})$/.exec(location.hash)?.[1], own = /^#([hs])\.([A-Z]{4})\
 if (own) location.replace(keep(own[2], own[1] === 'h', own[3], !computer));
 else if (computer && !pass) location.replace(location.pathname.split('/')[2] ? `/play/${code}` : '/');
 else void loadWords('classic').then(w => {
-  words = w; title(); panel = new Panel($('panel'), w, a => cmd({ c: 'act', seat: -1, a, moves: shown!.moves }), n => link.send({ m: 'hold', n }));
+  words = w; title(); panel = new Panel($('panel'), w, a => cmd({ c: 'act', seat: -1, a, moves: shown!.moves }), (n, x, y) => link.send({ m: 'hold', n, x, y }));
+  // Iphones cannot buzz, so the knocks can be heard as well.
+  panel.hand.loose = true; panel.hand.knock = f => play('hit', 0.15 + f * 0.6); addEventListener('pointerup', wake);
   panel.onboard = board; panel.head = '<button data-x="menu">Menu</button>';
   if (pass) { carry(pass); return; }
   $<HTMLInputElement>('code').value = code; $<HTMLInputElement>('name').value = name; show('join'); (code ? $('name') : $('code')).focus();

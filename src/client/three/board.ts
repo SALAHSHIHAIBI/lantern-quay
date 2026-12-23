@@ -134,7 +134,7 @@ export class Board3D implements Stage {
     o.position.copy(this.spots(to, jail).get(p)!.p); await this.run(250);
   }
   private thrown = false; private held: Held | null = null;
-  hold(n: number) { if (this.motion === 'off' || this.jumping) return; const { tray, size } = this.look.dice; (this.held ??= new Held(this.dice, this.jobs, this.snd)).hold(n, new Vector3(tray.x, tray.y + size * 2.4, tray.z + tray.d * 0.3), size); this.touch(); }
+  hold(n: number, x = 0, y = 0) { if (this.motion === 'off' || this.jumping) return; const { tray, size } = this.look.dice; (this.held ??= new Held(this.dice, this.jobs, this.snd)).hold(n, x, y, new Vector3(tray.x, tray.y + size * 2.4, tray.z + tray.d * 0.3), { x: tray.w * 0.4, z: tray.d * 0.4 }, size); this.touch(); }
   onDice(x: number, y: number) {
     const { left, top, width, height } = this.gl.domElement.getBoundingClientRect(), at = (v: Vector3) => { v.project(this.camera); return { x: left + ((v.x + 1) / 2) * width, y: top + ((1 - v.y) / 2) * height }; };
     return this.dice.some(d => { const a = at(d.position.clone()), b = at(d.position.clone().setY(d.position.y + this.look.dice.size)); return Math.hypot(x - a.x, y - a.y) < Math.max(26, Math.hypot(a.x - b.x, a.y - b.y) * 0.95); });

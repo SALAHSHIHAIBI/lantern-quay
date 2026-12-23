@@ -16,7 +16,7 @@ export function describe(w: Words, e: Event, names: string[], s: State | null): 
   const at = (i?: number) => (i === undefined ? '' : w.spaces[i]), m = w.money, lot = (l: string) => say(w, l === 'hotel' ? 'hotel' : 'house');
   const p = 'p' in e ? names[e.p] : '', go = (k: PhraseKey, x: Record<string, string | number> = {}) => say(w, k, { p, ...x });
   switch (e.e) {
-    case 'turn': case 'call': case 'between': case 'pass': case 'stay': return go(`e-${e.e}`);
+    case 'turn': case 'call': case 'between': case 'pass': case 'leave': case 'stay': return go(`e-${e.e}`);
     case 'dice': return go(e.double ? 'e-double' : 'e-dice', { a: e.dice[0], b: e.dice[1] });
     case 'move': return go(e.how !== 'jail' && e.to === JAIL ? 'e-visit' : `e-${e.how}`, { space: at(e.to) });
     case 'card': return w.cards[e.deck][e.card];

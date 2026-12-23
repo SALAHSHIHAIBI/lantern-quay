@@ -23,8 +23,8 @@ export type ToServer =
   /** `id` makes sending the same command twice harmless. */
   | { m: 'cmd'; id: string; c: Command }
   | { m: 'shown'; seq: number; idle?: boolean }
-  /** The dice are in this player's hand, shaken this hard: 0 to 100, or -1 when they are put back. It is only passed on, for the look of it. */
-  | { m: 'hold'; n: number }
+  /** The dice are in this player's hand, shaken this hard: 0 to 100, or -1 when they are put back. `x` and `y` say where the hand is, -100 to 100 from where it picked them up. It is only passed on, for the look of it. */
+  | { m: 'hold'; n: number; x: number; y: number }
   | { m: 'recent' }
   /** Asks whether the line still works. A browser is never told when one dies silently. */
   | { m: 'ping' };
@@ -39,7 +39,7 @@ export type ToClient =
   /** What a short code stood for. */
   | { m: 'pass'; code: string; screen: boolean; secret: string; name: string }
   | { m: 'shown'; seq: number }
-  | { m: 'hold'; p: number; n: number }
+  | { m: 'hold'; p: number; n: number; x: number; y: number }
   | { m: 'ok'; id: string }
   | { m: 'pong' }
   | { m: 'recent'; games: RecentGame[] }

@@ -144,6 +144,8 @@ export function check(s: State, p: number, a: Action): Refusal | null {
     // Bankruptcy comes first: whoever owes money pays it if they can, and otherwise goes bankrupt as usual.
     return k !== 'debt' || s.debts[0].from !== p ? 'finish-first' : raisable(s, p) >= s.debts[0].amount ? 'can-raise' : null;
   }
+  // Nobody has to wait for their go to leave an auction. Whoever leads has made a bid, and stands by it.
+  if (a?.t === 'leave') return ph.k !== 'auction' ? 'not-now' : !me || !ph.who.includes(p) || me.out ? 'out-of-auction' : ph.leader === p ? 'leading' : null;
   if (p !== actor(s)) return 'not-turn';
   const wrong = 'not-now';
   switch (a?.t) {
@@ -206,7 +208,7 @@ export function check(s: State, p: number, a: Action): Refusal | null {
 /** Every allowed action for the player to act, except trade offers, which are open-ended. Bids are listed at the minimum only. */
 export function options(s: State, p: number): Action[] {
   if (p < 0 || p !== actor(s)) return [];
-  const all: Action[] = (['roll', 'payFine', 'usePass', 'buy', 'decline', 'pass', 'want', 'skip', 'accept', 'reject', 'keep', 'lift', 'endTurn', 'giveUp', 'done'] as const).map(t => ({ t }));
+  const all: Action[] = (['roll', 'payFine', 'usePass', 'buy', 'decline', 'pass', 'leave', 'want', 'skip', 'accept', 'reject', 'keep', 'lift', 'endTurn', 'giveUp', 'done'] as const).map(t => ({ t }));
   if (s.phase.k === 'auction') all.push({ t: 'bid', amount: minBid(s.phase.bid) });
   for (const space of deedsOf(s, p)) for (const t of ['build', 'sell', 'mortgage', 'unmortgage', 'place'] as const) all.push({ t, space });
   GROUPS.forEach((_, group) => all.push({ t: 'strip', group }));
@@ -249,6 +251,9 @@ export function apply(prev: State, p: number, a: Action): { state: State; events
     case 'pass':
       if (ph.k !== 'auction') break;
       ph.passed.push(p); ev.push({ e: 'pass', p }); advanceAuction(s, ev); break;
+    case 'leave':
+      if (ph.k !== 'auction') break;
+      ph.who = ph.who.filter(q => q !== p); ev.push({ e: 'leave', p }); if (ph.act === p) advanceAuction(s, ev); break;
     case 'build': {
       const lot = lotAt(s, a.space);
       const rivals = Array.from(s.players, (_, k) => (p + k) % s.players.length).filter(q => q !== p && !s.players[q].out && demand(s, q, lot) > 0);
@@ -473,13 +478,21 @@ function startAuction(s: State, ev: Event[], lot: Lot, space: number, who: numbe
   s.phase = { k: 'auction', lot, space, bid: 0, leader: -1, act: first, passed: [], who };
   ev.push({ e: 'auction', lot, space });
 }
+/** Where a player stands in the auction: leading, choosing now, still in, sitting this round out, unable to go higher, or out of it for good. */
+export type Bidding = 'leads' | 'now' | 'in' | 'passed' | 'short' | 'out';
+export function bidding(s: State, q: number): Bidding | null {
+  const ph = s.phase; if (ph.k !== 'auction') return null;
+  if (!ph.who.includes(q) || s.players[q].out) return 'out';
+  if (ph.leader === q) return 'leads';
+  if (ph.passed.includes(q)) return 'passed';
+  if (ph.act === q) return 'now';
+  return (ph.lot === 'deed' ? raisable(s, q) : s.players[q].cash) >= minBid(ph.bid) ? 'in' : 'short';
+}
 /** Finds the next player who might bid. When everyone else has passed since the last bid, the lot is sold. */
 function advanceAuction(s: State, ev: Event[]) {
   if (s.phase.k !== 'auction') return;
   const ph = s.phase, { lot, space, leader, bid } = ph, n = s.players.length;
-  const canBid = (q: number) => ph.who.includes(q) && !s.players[q].out && q !== leader && !ph.passed.includes(q)
-    && (lot === 'deed' ? raisable(s, q) : s.players[q].cash) >= minBid(bid);
-  for (let k = 1; k <= n; k++) { const q = (ph.act + k) % n; if (canBid(q)) { ph.act = q; return; } }
+  for (let k = 1; k <= n; k++) { const q = (ph.act + k) % n; if (bidding(s, q) === 'in') { ph.act = q; return; } }
   if (leader < 0) ev.push({ e: 'unsold', lot, space });
   else {
     s.players[leader].cash -= bid;
