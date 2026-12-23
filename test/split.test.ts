@@ -45,7 +45,7 @@ test('every design has every name, card and message, and its cards state the amo
   assert.ok(![...pond.cards.flat(), ...Object.values(pond.phrases), ...Object.values(pond.errors)].join('\n').match(/£|house|hotel|jail/i), 'the second design shares no wording with the first');
 });
 test('Manchester sounds the same as Classic, and has its own places, cards and pieces', () => {
-  assert.deepEqual(manchester.sounds, classic.sounds);
+  const cries = (w: typeof classic) => w.tokens.map(t => JSON.stringify(t.cry)).sort(); assert.deepEqual(manchester.sounds, classic.sounds); assert.deepEqual(cries(manchester), cries(classic));
   const same = (a: string[], b: string[]) => a.filter(x => b.includes(x));
   assert.deepEqual(same(manchester.cards.flat(), classic.cards.flat()), []); assert.deepEqual(same(manchester.tokens.map(t => t.name), classic.tokens.map(t => t.name)), []);
   assert.ok(!Object.values({ ...manchester.phrases, ...manchester.errors }).join('\n').match(/\b(house|houses|hotel|hotels|jail)\b/i), 'no Classic wording is left over');
