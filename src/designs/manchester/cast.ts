@@ -1,5 +1,5 @@
 // Manchester's pieces as the characters they are: a painted brick wall to stand against, a board to hold with where they were nicked, and something each one does when tapped.
-import { BoxGeometry, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, type Object3D } from 'three';
+import { BoxGeometry, Group, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, type Object3D } from 'three';
 import type { CastLook, Words } from '../../client/contract.ts';
 import { canvas, join } from '../../client/three/parts.ts';
 import { fonts } from './scene.ts';
@@ -34,8 +34,9 @@ export async function cast(words: Words): Promise<CastLook> {
         for (let k = 0; k <= 16; k++) { const y = 496 - k * 30, long = k % 2 === 0; c.fillStyle = long ? '#1f2428cc' : '#1f242855'; c.fillRect(0, y, 2048, long ? 4 : 2); if (long && k && k < 16) { c.font = `700 24px ${TITLE}`; c.fillStyle = y > 385 ? '#fff4dc' : '#1f2428'; for (const x of [24, 520, 1016, 1512, 1990]) c.fillText(`${k / 2}`, x, y - 6); } }
       });
       const setts = canvas(1024, 256, c => { c.fillStyle = '#22282c'; c.fillRect(0, 0, 1024, 256); for (let r = 0; r < 12; r++) for (let k = -1; k < 32; k++) { const v = 66 + ((r * 31 + k * 47 + r * k * 11) % 9 + 9) % 9 * 4; c.fillStyle = `rgb(${v},${v + 7},${v + 12})`; c.fillRect(k * 33 + (r % 2) * 16, r * 21.4, 30, 18.6); } });
-      const g = new Group(), wall = new Mesh(new PlaneGeometry(24, 6), new MeshStandardMaterial({ map, roughness: 0.8 })), floor = new Mesh(new PlaneGeometry(24, 6), new MeshStandardMaterial({ map: setts, roughness: 0.35 }));
-      wall.position.set(0, 3, -1.1); wall.receiveShadow = true; floor.rotation.x = -Math.PI / 2; floor.position.z = 1.9; floor.receiveShadow = true; g.add(wall, floor); return g;
+      setts.wrapT = RepeatWrapping; setts.repeat.y = 4; // the floor reaches past the camera
+      const g = new Group(), wall = new Mesh(new PlaneGeometry(24, 6), new MeshStandardMaterial({ map, roughness: 0.8 })), floor = new Mesh(new PlaneGeometry(24, 24), new MeshStandardMaterial({ map: setts, roughness: 0.35 }));
+      wall.position.set(0, 3, -1.1); wall.receiveShadow = true; floor.rotation.x = -Math.PI / 2; floor.position.z = 10.9; floor.receiveShadow = true; g.add(wall, floor); return g;
     },
     board(n, name, alias, color) {
       const map = canvas(512, 256, c => {

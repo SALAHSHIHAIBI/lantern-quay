@@ -28,7 +28,7 @@ export function bee(c: C, x: number, y: number, r: number, body: string, dark: s
 // ---- What goes where on a space ----
 // The words are upright on every side and nothing stands on them: buildings have the inner edge, and pieces a strip of their own.
 const side = (i: number) => Math.floor(i / 10);
-export const wordsAt = (i: number) => (side(i) === 0 ? place(i, 0, 0.42, 0.94, 0.74) : side(i) === 2 ? place(i, 0, -0.06, 0.94, 0.7) : place(i, 0, -0.01, 0.82, 0.92));
+export const wordsAt = (i: number) => (side(i) === 0 ? place(i, 0, 0.42, 0.94, 0.74) : side(i) === 2 ? place(i, 0, -0.06, 0.94, 0.7) : place(i, 0, BOARD[i].kind === 'street' ? -0.01 : 0.09, 0.82, BOARD[i].kind === 'street' ? 0.92 : 0.86));
 export function standAt(i: number, jail: boolean): Place {
   const q = side(i), turn = (-q * Math.PI) / 2, c = place(i, 0, 0, 0, 0); if (i % 10) return place(i, 0, q ? 0.6 : -0.18, 0.94, 0.4);
   if (i === 10) return jail ? { x: c.x + 0.22, y: TOP, z: c.z - 0.36, w: 0.7, d: 0.9, turn } : { x: c.x - 0.56, y: TOP, z: c.z - 0.2, w: 1.1, d: 0.4, turn };

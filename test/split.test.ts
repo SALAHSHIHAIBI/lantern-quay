@@ -1,10 +1,12 @@
 // Keeps the parts apart: the engine has no words, each folder uses only what it may, and every design is complete.
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { test } from 'node:test';
+import { clip } from '../src/client/contract.ts';
 import { problems } from '../src/client/say.ts';
 import classic from '../src/designs/classic/words.ts';
+import talk from '../src/designs/manchester/talk.ts';
 import manchester from '../src/designs/manchester/words.ts';
 import { CARDS } from '../src/engine/board.ts';
 import pond from './designs/pond/words.ts';
@@ -15,7 +17,7 @@ const imports = (f: string) => [...readFileSync(f, 'utf8').matchAll(/(?:from|imp
 const MAY: Record<string, string[]> = {
   engine: [], table: ['engine'], server: ['table', 'engine', 'node:', 'ws', 'pg', '@electric-sql/pglite'],
   client: ['table', 'engine', 'three', '@dimforge/rapier3d-compat', 'qrcode-generator'],
-  designs: ['client/contract.ts', 'client/three/parts.ts', 'client/say.ts', 'engine/board.ts', 'three'],
+  designs: ['client/contract.ts', 'client/three/parts.ts', 'client/say.ts', 'engine/board.ts', 'three', 'designs/classic/sounds.ts', 'designs/classic/talk.ts'], // Classic is always there, so others may play its recordings
 };
 test('each folder uses only what it may', () => {
   const bad: string[] = [];
@@ -46,6 +48,8 @@ test('every design has every name, card and message, and its cards state the amo
 });
 test('Manchester sounds the same as Classic, and has its own places, cards and pieces', () => {
   const cries = (w: typeof classic) => w.tokens.map(t => JSON.stringify(t.cry)).sort(); assert.deepEqual(manchester.sounds, classic.sounds); assert.deepEqual(cries(manchester), cries(classic));
+  assert.match(readFileSync('src/designs/manchester/sounds.ts', 'utf8'), /\{ \.\.\.classic, talk \}/);
+  const said = Object.values(talk.any).flat(2); assert.ok(said.length > 25); assert.ok(!said.some(l => new RegExp(`\\b(${classic.tokens.map(t => t.name).join('|')}|hotel|houses|lobby)\\b`).test(l.text)), 'no line names something Manchester does not have'); for (const l of said) assert.ok(existsSync(`src/designs/classic/talk/${clip(l)}`));
   const same = (a: string[], b: string[]) => a.filter(x => b.includes(x));
   assert.deepEqual(same(manchester.cards.flat(), classic.cards.flat()), []); assert.deepEqual(same(manchester.tokens.map(t => t.name), classic.tokens.map(t => t.name)), []);
   assert.ok(!Object.values({ ...manchester.phrases, ...manchester.errors }).join('\n').match(/\b(house|houses|hotel|hotels|jail)\b/i), 'no Classic wording is left over');
