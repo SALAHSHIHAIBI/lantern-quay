@@ -99,7 +99,7 @@ let story = new Story(), chooser: Chooser | null = null;
 function comment(cue: Cue | null, piece: number) {
   if (!cue || !chooser || skipping || hurry || !voices.on) return; const lines = chooser.pick(cue.when, piece, voices.now, voices.busy); if (lines) void tell(lines);
 }
-async function tell(lines: Line[]) { const ch = chooser!, at = await speak(lines.map(l => designFile(words.id, `talk/${clip(l)}`))); if (at !== null) ch.done(at); }
+async function tell(lines: Line[]) { const ch = chooser!, at = await speak(lines.map(l => designFile(l.folder ?? words.id, `talk/${clip(l)}`))); if (at !== null) ch.done(at); }
 // Reminders for a player who has not rolled or has not ended their turn. They stop as soon as somebody does something.
 const patience = new Patience(); let nagging = false;
 function stir() { patience.touch(voices.now); if (nagging) hush(); }

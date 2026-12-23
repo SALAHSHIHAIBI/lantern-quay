@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { test } from 'node:test';
-import { clip } from '../src/client/contract.ts';
+import { clip, type Line } from '../src/client/contract.ts';
 import { problems } from '../src/client/say.ts';
 import classic from '../src/designs/classic/words.ts';
 import talk from '../src/designs/manchester/talk.ts';
@@ -49,7 +49,11 @@ test('every design has every name, card and message, and its cards state the amo
 test('Manchester sounds the same as Classic, and has its own places, cards and pieces', () => {
   const cries = (w: typeof classic) => w.tokens.map(t => JSON.stringify(t.cry)).sort(); assert.deepEqual(manchester.sounds, classic.sounds); assert.deepEqual(cries(manchester), cries(classic));
   assert.match(readFileSync('src/designs/manchester/sounds.ts', 'utf8'), /\{ \.\.\.classic, talk \}/);
-  const said = Object.values(talk.any).flat(2); assert.ok(said.length > 25); assert.ok(!said.some(l => new RegExp(`\\b(${classic.tokens.map(t => t.name).join('|')}|hotel|houses|lobby)\\b`).test(l.text)), 'no line names something Manchester does not have'); for (const l of said) assert.ok(existsSync(`src/designs/classic/talk/${clip(l)}`));
+  const said: Line[] = [], find = (x: unknown) => { if (x && typeof x === 'object') { if ('text' in x) said.push(x as Line); else Object.values(x).forEach(find); } }; find(talk);
+  assert.equal(talk.own!.length, 8); talk.own!.forEach((o, i) => Object.values(o).flat(2).forEach(l => assert.ok(l.text.includes(manchester.tokens[i].name), `${l.text} is about the ${manchester.tokens[i].name}`)));
+  assert.deepEqual(said.filter(l => new RegExp(`\\b(${classic.tokens.map(t => t.name).join('|')}|hotel|houses|lobby)\\b`, 'i').test(l.text.replace('Bucket hat', ''))).map(l => l.text), [], 'no line names something Manchester does not have');
+  assert.deepEqual(said.filter(l => !existsSync(`src/designs/${l.folder ?? 'manchester'}/talk/${clip(l)}`)).map(l => l.text), []);
+  assert.deepEqual(readdirSync('src/designs/manchester/talk').filter(f => f.endsWith('.mp3')).sort(), said.filter(l => !l.folder).map(clip).sort());
   const same = (a: string[], b: string[]) => a.filter(x => b.includes(x));
   assert.deepEqual(same(manchester.cards.flat(), classic.cards.flat()), []); assert.deepEqual(same(manchester.tokens.map(t => t.name), classic.tokens.map(t => t.name)), []);
   assert.ok(!Object.values({ ...manchester.phrases, ...manchester.errors }).join('\n').match(/\b(house|houses|hotel|hotels|jail)\b/i), 'no Classic wording is left over');
