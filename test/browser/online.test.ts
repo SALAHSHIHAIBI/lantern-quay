@@ -28,7 +28,7 @@ test('four people in four places play one game, leave, and carry on where they w
   // One link for everyone: on a computer it opens the board, on a phone the controls. The code is all it takes.
   let friend = await page(fc, `/join/${code}`); await friend.waitForURL(`**/play/${code}`); await friend.fill('#name', 'Ben'); await friend.click('[data-f=join] button'); await until('Ben is in', 5000, async () => (await state(host)).seats.length === 2); assert.ok(await host.locator('#knocks').isHidden());
   let ann = await page(a, `/join/${code}`); await ann.fill('#name', 'Ann'); await ann.click('#join form button'); await ann.waitForSelector('#lobby .seats'); await friend.waitForSelector('.seats'); assert.equal(await friend.locator('[data-k=go]').count(), 0); await friend.screenshot({ path: 'test-results/online-friend-lobby.png' });
-  await host.click('#menubtn'); for (let i = 0; i < 2; i++) await host.click('[data-m=pace]'); await host.click('[data-m=close]'); await until('the pace is set', 5000, async () => (await state(host)).room.pace === 'fast');
+  await host.click('#menubtn'); await host.click('[data-m=settings]'); for (let i = 0; i < 2; i++) await host.click('[data-m=pace]'); await host.click('[data-m=back]'); await host.click('[data-m=close]'); await until('the pace is set', 5000, async () => (await state(host)).room.pace === 'fast');
   await host.click('[data-k=go]'); await friend.waitForSelector('#local:not([hidden])'); assert.equal((await state(friend)).you, 1);
   await play(host, [host, friend, ann], 14); await friend.screenshot({ path: 'test-results/online-friend.png' });
   // A friend on a computer has only their own controls.
@@ -60,5 +60,5 @@ test('everybody leaves, and it goes on by itself once all are back', async () =>
 });
 test('the board on a phone fits, and the private link opens a seat anywhere', async () => {
   const g = await t.setUp('NLNF', 'classic', [{ name: 'Sal' }, { name: 'Ann', kind: 'phone' }], () => {}), a = await phone(), p = await page(a, `/join#s.NLNF.${'0'.repeat(32)}`); await p.waitForSelector('#join:not([hidden])');
-  const c = await phone(); await c.addInitScript(x => localStorage.setItem('di-seat-NLNF', x), g.phone(1)); const q = await page(c, '/play/NLNF'); await q.waitForSelector('#players:not([hidden])'); await q.waitForTimeout(2500); await q.screenshot({ path: 'test-results/online-phone-board.png' }); await a.close(); await c.close();
+  const c = await phone(); await c.addInitScript(x => localStorage.setItem('di-seat-NLNF', x), g.phone(1)); const q = await page(c, '/play/NLNF'); await q.waitForSelector('#panel:not([hidden])'); assert.match(q.url(), /join\/NLNF$/, 'an old link to the board opens the controls, with the board one tab away'); await q.click('[data-id=tab-board]'); await q.frameLocator('iframe').locator('#players:not([hidden])').waitFor(); await q.waitForTimeout(1500); await q.screenshot({ path: 'test-results/online-phone-board.png' }); await a.close(); await c.close();
 });

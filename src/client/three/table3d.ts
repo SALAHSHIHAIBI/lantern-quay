@@ -33,8 +33,9 @@ export class Table3D implements Stage {
   private who: Who[] = []; private pieces: Object3D[] = []; private at: { space: number; jail: boolean; out: boolean }[] = []; private plaques: Mesh[] = [];
   private dice: Object3D[] = []; private houses!: InstancedMesh; private hotels!: InstancedMesh; private markers!: InstancedMesh; private shades!: InstancedMesh; private glow!: Mesh; private here!: Mesh; private there!: Mesh; private veil!: InstancedMesh; private frames: [BufferGeometry, BufferGeometry] = [frame(1, 1), frame(1, 1)];
   private notes: InstancedMesh[] = []; private cash: number[] = []; private cards = new Map<number, Mesh>(); private owner: Record<number, number> = {};
-  private base: { z: number; far: number } = { z: 0, far: 30 }; private cur: View = [0, 0, 34, 0, 0.8]; private vel: View = [0, 0, 0, 0, 0]; private goal: View = [0, 0, 30, 0, 0.8]; private turn = { around: 0, up: 0, far: 1 };
-  private home: { z: number; far: number; up: number } = { z: 0, far: 24, up: 0.9 }; private floats: { el: HTMLElement; p: Vector3; o: Object3D | null }[] = []; private down: { x: number; y: number; moved: boolean } | null = null;
+  private base: { z: number; far: number } = { z: 0, far: 30 }; private cur: View = [0, 0, 34, 0, 0.8]; private vel: View = [0, 0, 0, 0, 0]; private goal: View = [0, 0, 30, 0, 0.8]; private turn = { around: 0, up: 0, far: 1, x: 0, z: 0 };
+  /** On a phone the whole board is too small to read, so the camera goes along with the game from close by. 1 is the whole board. */ private zoom = 1; private unit = 1; private watch = -1; phone = false; close = false;
+  private home: { z: number; far: number; up: number } = { z: 0, far: 24, up: 0.9 }; private floats: { el: HTMLElement; p: Vector3; o: Object3D | null }[] = []; private down: { x: number; y: number; moved: boolean } | null = null; private fingers = new Map<number, { x: number; y: number }>();
   /** Jump over whatever is still to be shown, until somebody takes this away again. */ private jumping = false;
 
   constructor(el: HTMLCanvasElement, tags: HTMLElement, look: SolidLook, snd: Play) {
@@ -42,10 +43,14 @@ export class Table3D implements Stage {
     this.gl = new WebGLRenderer({ canvas: el, antialias: true, powerPreference: 'high-performance' }); const { gl, scene } = this;
     gl.toneMapping = NeutralToneMapping; gl.toneMappingExposure = 1.08; gl.shadowMap.enabled = true; gl.shadowMap.type = PCFShadowMap; gl.shadowMap.autoUpdate = false;
     const pm = new PMREMGenerator(gl); scene.environment = pm.fromScene(new RoomEnvironment(), 0.03).texture; scene.environmentIntensity = 0.42; pm.dispose(); scene.background = new Color('#0d0b0a'); scene.fog = new Fog('#0d0b0a', 34, 70);
-    el.addEventListener('pointerdown', e => { this.down = { x: e.clientX, y: e.clientY, moved: false }; el.setPointerCapture(e.pointerId); });
-    el.addEventListener('pointermove', e => { const d = this.down; if (!d) return; const x = e.clientX - d.x, y = e.clientY - d.y; if (!d.moved && Math.hypot(x, y) < 6) return; d.moved = true; d.x = e.clientX; d.y = e.clientY; this.turn.around = MathUtils.clamp(this.turn.around - x * 0.005, -Math.PI, Math.PI); this.turn.up = MathUtils.clamp(this.turn.up + y * 0.004, -0.42, 0.7); this.touch(); });
-    el.addEventListener('pointerup', e => { if (this.down && !this.down.moved) this.onpick(this.pick(e.clientX, e.clientY)); this.down = null; });
-    el.addEventListener('pointercancel', () => { this.down = null; });
+    el.addEventListener('pointerdown', e => { this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.down = { x: e.clientX, y: e.clientY, moved: false }; el.setPointerCapture(e.pointerId); });
+    el.addEventListener('pointermove', e => { const d = this.down, f = this.fingers.get(e.pointerId); if (!d || !f) return;
+      if (this.fingers.size > 1) { const other = [...this.fingers].find(([id]) => id !== e.pointerId)![1], was = Math.hypot(f.x - other.x, f.y - other.y); f.x = e.clientX; f.y = e.clientY; const is = Math.hypot(f.x - other.x, f.y - other.y); d.moved = true; if (was > 10 && is > 10) this.turn.far = MathUtils.clamp((this.turn.far * was) / is, 0.4, this.phone ? 2.2 : 1.25); this.touch(); return; }
+      f.x = e.clientX; f.y = e.clientY; const x = e.clientX - d.x, y = e.clientY - d.y; if (!d.moved && Math.hypot(x, y) < 6) return; d.moved = true; d.x = e.clientX; d.y = e.clientY;
+      if (this.phone) { const k = (this.zoom * this.turn.far) / this.unit; this.turn.x = MathUtils.clamp(this.cur[0] + this.turn.x - x * k, -6.5, 6.5) - this.cur[0]; this.turn.z = MathUtils.clamp(this.cur[1] + this.turn.z - y * k, -6.5, 6.5) - this.cur[1]; this.touch(); return; }
+      this.turn.around = MathUtils.clamp(this.turn.around - x * 0.005, -Math.PI, Math.PI); this.turn.up = MathUtils.clamp(this.turn.up + y * 0.004, -0.42, 0.7); this.touch(); });
+    el.addEventListener('pointerup', e => { this.fingers.delete(e.pointerId); if (this.down && !this.down.moved) this.onpick(this.pick(e.clientX, e.clientY)); const [left] = this.fingers.values(); this.down = left ? { ...left, moved: true } : null; });
+    el.addEventListener('pointercancel', e => { this.fingers.delete(e.pointerId); this.down = null; });
     el.addEventListener('dblclick', () => this.reset()); el.addEventListener('wheel', e => { e.preventDefault(); this.turn.far = MathUtils.clamp(this.turn.far * (1 + Math.sign(e.deltaY) * 0.06), 0.4, 1.25); this.touch(); }, { passive: false });
     document.addEventListener('visibilitychange', this.hidden);
   }
@@ -55,7 +60,10 @@ export class Table3D implements Stage {
   onpick: (space: number | null) => void = () => {};
   /** Nothing is drawn while the page is in the background, so whatever is moving goes straight to its end. */
   private hidden = () => { if (document.hidden) this.finish(); };
-  reset() { this.turn = { around: 0, up: 0, far: 1 }; this.touch(); }
+  reset() { this.turn = { around: 0, up: 0, far: 1, x: 0, z: 0 }; this.touch(); }
+  /** Close to whoever is moving, or the whole board. */
+  nearer(on: boolean) { this.close = on; this.setZoom(); this.reset(); this.rest(); }
+  private setZoom() { this.zoom = this.close ? Math.min(1, this.unit / 54) : 1; }
   stop() {
     this.lost = true; document.removeEventListener('visibilitychange', this.hidden); this.finish(); this.gone = true; for (const f of this.floats) f.el.remove(); this.floats = []; this.scene.environment?.dispose();
     this.scene.traverse(o => { const m = o as Mesh; m.geometry?.dispose(); for (const x of [m.material].flat()) { (x as { map?: { dispose(): void } })?.map?.dispose(); x?.dispose(); } }); this.gl.dispose();
@@ -73,7 +81,7 @@ export class Table3D implements Stage {
     this.dice = [0, 1].map(i => { const d = look.dice.make(), f = look.felt; d.position.set(f.x + (i ? 0.6 : -0.6), f.y + look.dice.size / 2, f.z); d.rotation.y = i ? 0.5 : -0.3; scene.add(d); return d; });
     void physics().catch(() => {}); this.rest(true); this.gl.compile(scene, this.camera); requestAnimationFrame(this.tick);
   }
-  touch() { this.dirty = 2; const t = this.turn, turned = Math.abs(t.around) + Math.abs(t.up) + Math.abs(t.far - 1) > 0.02; if (turned !== this.turned) { this.turned = turned; this.onturn(turned); } }
+  touch() { this.dirty = 2; const t = this.turn, turned = Math.abs(t.around) + Math.abs(t.up) + Math.abs(t.far - 1) + Math.abs(t.x) + Math.abs(t.z) > 0.02; if (turned !== this.turned) { this.turned = turned; this.onturn(turned); } }
   private turned = false;
   info() { const t = [...this.times].sort((a, b) => a - b); return { calls: this.gl.info.render.calls, triangles: this.gl.info.render.triangles, scale: this.scale, mid: t[t.length >> 1], p95: t[Math.floor(t.length * 0.95)] }; }
   /** Straight to the end of everything that is moving, and of what follows, until `jump(false)`. */
@@ -84,7 +92,7 @@ export class Table3D implements Stage {
   resize(w: number, h: number, free: { x: number; y: number; w: number; h: number }) {
     this.rect = free; this.gl.setPixelRatio(Math.min(devicePixelRatio, Math.sqrt(3.2e6 / (w * h)), 2) * this.scale); this.gl.setSize(w, h, false); const c = this.camera; c.aspect = w / h;
     // Two views: the board as large as it goes, and the whole table for when things go from one place to another.
-    c.clearViewOffset(); this.base = this.frame(this.look.corners, this.up, w, h); this.home = this.closest(w, h); const hi = this.base.far; const fog = this.scene.fog as Fog, wide = Math.max(1, hi / 24); fog.near = 34 * wide; fog.far = 70 * wide; c.setViewOffset(w, h, w / 2 - (free.x + free.w / 2), h / 2 - (free.y + free.h / 2), w, h); this.rest(); this.touch();
+    c.clearViewOffset(); this.base = this.frame(this.look.corners, this.up, w, h); this.home = this.closest(w, h); this.aim(c, 0, this.home.z, this.home.far, 0, this.home.up); this.unit = (new Vector3(0.5, 0, 0).project(c).x - new Vector3(-0.5, 0, 0).project(c).x) * w * 0.5; this.setZoom(); const hi = this.base.far; const fog = this.scene.fog as Fog, wide = Math.max(1, hi / 24); fog.near = 34 * wide; fog.far = 70 * wide; c.setViewOffset(w, h, w / 2 - (free.x + free.w / 2), h / 2 - (free.y + free.h / 2), w, h); this.rest(); this.touch();
   }
   /** How far the camera must be, from height `up`, to show all of `points` in the free part of the window. */
   private frame(points: [number, number, number][], up: number, w: number, h: number) {
@@ -107,9 +115,14 @@ export class Table3D implements Stage {
   private aim(c: PerspectiveCamera, x: number, z: number, far: number, around: number, up: number) { c.position.set(x + Math.sin(around) * Math.cos(up) * far, Math.sin(up) * far, z + Math.cos(around) * Math.cos(up) * far); c.lookAt(x, 0, z); c.updateMatrixWorld(); c.updateProjectionMatrix(); }
   private get up() { const [, y, z] = this.look.angle; return Math.atan2(y, z); }
   /** Lean towards a point: `lean` 0 keeps the board in the middle and 1 puts the point there. `near` 1 is the whole table. */
-  private shot(x: number, z: number, lean: number, near: number, around = 0, tilt = 0) { if (this.motion !== 'full' || this.camera.aspect < 1) { this.stay(); return; } this.goal = [x * lean, mix(this.base.z, z, lean), this.base.far * near, around, this.up + tilt]; }
+  private shot(x: number, z: number, lean: number, near: number, around = 0, tilt = 0) { if (this.zoom < 1) return; if (this.motion !== 'full' || this.camera.aspect < 1) { this.stay(); return; } this.goal = [x * lean, mix(this.base.z, z, lean), this.base.far * near, around, this.up + tilt]; }
   /** The everyday view, which shows the board as large as it goes, or a little closer to a point on it. */
-  private stay(x = 0, z = 0, lean = 0, near = 1) { if (this.motion !== 'full' || this.camera.aspect < 1) { lean = 0; near = 1; } const { home } = this; this.goal = [x * lean, mix(home.z, z, lean), home.far * near, 0, home.up]; if (this.motion !== 'full') { this.cur = [...this.goal]; this.vel = [0, 0, 0, 0, 0]; } }
+  private stay(x = 0, z = 0, lean = 0, near = 1) {
+    if (this.zoom < 1) {
+      const { rect, home, zoom } = this, o = this.pieces[this.watch], px = this.unit / zoom, most = (free: number) => Math.max(0, 6.7 - free / 2 / px); if (!lean) { x = o ? o.position.x : 0; z = o ? o.position.z : 0; }
+      const X = most(rect.w), Z = most(rect.h / Math.sin(home.up)); this.goal = [MathUtils.clamp(x, -X, X), MathUtils.clamp(z, -Z, Z), home.far * zoom, 0, home.up]; if (this.motion !== 'full') { this.cur = [...this.goal]; this.vel = [0, 0, 0, 0, 0]; } return;
+    }
+    if (this.motion !== 'full' || this.camera.aspect < 1) { lean = 0; near = 1; } const { home } = this; this.goal = [x * lean, mix(home.z, z, lean), home.far * near, 0, home.up]; if (this.motion !== 'full') { this.cur = [...this.goal]; this.vel = [0, 0, 0, 0, 0]; } }
   rest(now = false) { this.stay(); if (now) { this.cur = [...this.goal]; this.vel = [0, 0, 0, 0, 0]; } this.touch(); }
   private tick = (now: number) => {
     if (this.gone) return; requestAnimationFrame(this.tick);
@@ -117,12 +130,12 @@ export class Table3D implements Stage {
     for (const j of [...this.jobs]) if (!j(dt)) this.jobs.delete(j);
     if (this.jobs.size) this.touch();
     // The camera is on a spring, so a new shot never starts with a jerk.
-    const w = 2.6 * Math.max(1, Math.min(2, this.speed)); let off = 0;
+    const w = (this.phone ? 4 : 2.6) * Math.max(1, Math.min(2, this.speed)); let off = 0;
     for (let i = 0; i < 5; i++) { for (let k = 0; k < 4; k++) { this.vel[i] += ((this.goal[i] - this.cur[i]) * w * w - this.vel[i] * 2 * w) * (dt / 4); this.cur[i] += this.vel[i] * (dt / 4); } off += Math.abs(this.goal[i] - this.cur[i]) + Math.abs(this.vel[i]); }
     if (off > 0.004) this.touch();
     if (!this.dirty) return; this.dirty--;
     if (gap < 400) { this.times.push(gap); if (this.times.length > 240) this.times.shift(); }
-    const [x, z, far, around, up] = this.cur; this.aim(this.camera, x, z, far * this.turn.far, around + this.turn.around, MathUtils.clamp(up + this.turn.up, 0.25, 1.5));
+    const [x, z, far, around, up] = this.cur; this.aim(this.camera, x + this.turn.x, z + this.turn.z, far * this.turn.far, around + this.turn.around, MathUtils.clamp(up + this.turn.up, 0.25, 1.5));
     this.gl.shadowMap.needsUpdate = true; this.gl.render(this.scene, this.camera); this.place();
     // Too slow for this computer: draw fewer pixels, but never lose the shadows. A remote desktop shows about 30 pictures a second, which is not slow.
     this.slow = this.slow * 0.97 + (gap > 45 && gap < 400 ? 0.03 : 0); if (this.slow > 0.6 && this.scale > 0.6) { this.slow = 0; this.scale -= 0.13; const r = this.el.getBoundingClientRect(); this.gl.setPixelRatio(Math.min(devicePixelRatio, Math.sqrt(3.2e6 / (r.width * r.height)), 2) * this.scale); this.gl.setSize(r.width, r.height, false); }
@@ -154,6 +167,7 @@ export class Table3D implements Stage {
   sideOf(i: number) { return this.seat(i).x + this.seat(i).z * 0.01; }
   /** Whose turn it is: the space they are on, and their name. */
   async focus(p: number) {
+    if (p !== this.watch) { this.watch = p; if (this.phone) { this.cur[0] += this.turn.x; this.cur[1] += this.turn.z; this.reset(); } }
     const o = this.pieces[p]; if (!o) { this.here.visible = false; this.rest(); return; } this.mark(this.here, this.at[p].space); this.plaques.forEach((m, i) => { const g = (m.children[0] as Mesh).material as MeshStandardMaterial; g.emissiveIntensity = i === p ? 0.55 : 0.04; });
     this.rest();
   }
@@ -175,7 +189,7 @@ export class Table3D implements Stage {
     const lie = dice.map(d => ({ p: d.position.clone(), q: d.quaternion.clone() })), held = dice.map((_, i) => ({ p: hand.clone().add(new Vector3((i - 0.5) * size * 1.25, i * 0.25, 0)), q: rnd() }));
     const t = this.jumping || this.motion === 'off' ? null : await toss({ size, faces: look.dice.faces, felt: look.felt, solids: look.solids, from: held, want, gravity: 25, rnd: chance, how: how && { ...way, power: how.speed / 100, spin: how.spin / 100 } }).catch(e => { console.error('The dice could not be thrown', e); return null; });
     if (!t) { dice.forEach((d, i) => { (d.children[0] as Mesh).quaternion.setFromUnitVectors(look.dice.faces[want[i] - 1], UP); d.position.copy(lie[i].p).setY(look.felt.y + size / 2); d.rotation.set(0, i ? 0.5 : -0.3, 0); }); this.touch(); await this.run(1200); return; }
-    if (how) this.shot(look.felt.x, look.felt.z, 0.5, 0.8); else this.shot(s.x * 0.4, side * 3, 0.4, 0.84, s.x * 0.03, -0.04);
+    this.watch = p; if (this.zoom < 1) this.stay(look.felt.x, look.felt.z, 1); else if (how) this.shot(look.felt.x, look.felt.z, 0.5, 0.8); else this.shot(s.x * 0.4, side * 3, 0.4, 0.84, s.x * 0.03, -0.04);
     // Into the hand. The numbers inside the dice are set on the way, while they tumble.
     const inner = dice.map(d => d.children[0].quaternion.clone());
     await this.run(hot ? 240 : how ? 380 : 620, x => dice.forEach((d, i) => { const e = ease(x); d.position.lerpVectors(lie[i].p, held[i].p, e); d.position.y += Math.sin(e * Math.PI) * 1.1; d.quaternion.slerpQuaternions(lie[i].q, held[i].q, e); d.children[0].quaternion.slerpQuaternions(inner[i], t.fix[i], e); }));

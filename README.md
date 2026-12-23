@@ -23,7 +23,7 @@ Open the printed address on the big screen. Phones on the same Wi-Fi scan the co
 
 ## Playing from different places
 
-Whoever starts a table is its host. Friends open the link, scan the code or type the four letters, and are in straight away; the host can remove anyone before the game starts. Once a game is running, the host decides who may take the seat of somebody who is away. On a computer they see the board and their own controls, on a phone just the controls. The host sets the table up, can pause, and decides when a paused game goes on. If the host is gone, the next player looks after the table, and a paused game goes on once all the other players present (two or more) ask.
+Whoever starts a table is its host. Friends open the link, scan the code or type the four letters, and are in straight away; the host can remove anyone before the game starts. Once a game is running, the host decides who may take the seat of somebody who is away. On a computer they see the board and their own controls. On a phone they see the controls, and **Board** is one of the tabs: it stays close to whoever is moving, one finger moves it and two zoom. The host sets the table up, can pause, and decides when a paused game goes on. If the host is gone, the next player looks after the table, and a paused game goes on once all the other players present (two or more) ask.
 
 When everyone leaves, the game waits. The start page lists the games a browser has a place in. A place can be opened on another device with six numbers that work once, or with a private link. There are no accounts: the browser keeps the keys, and the server stores only their hashes.
 

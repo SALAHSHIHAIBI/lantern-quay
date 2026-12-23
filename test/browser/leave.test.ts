@@ -46,7 +46,7 @@ test('the graphics chip is taken away and given back', async () => {
   await until('a fresh picture', 12000, async () => tv.evaluate('!window.old && window.game?.info()?.calls > 0').catch(() => false) as Promise<boolean>); await g.end();
 });
 test('the only player is away: the screen says how to come back, and another phone can take the seat', async () => {
-  const g = await table('LVBJ'), tv = await g.screen(), ph = await g.phone(); await ph.waitForSelector('#panel .body .main'); await ph.close();
+  const g = await table('LVBJ'), tv = await g.screen(), ph = await g.phone(); await ph.waitForSelector('#panel .body .main'); await tv.waitForSelector('#players:not([hidden])'); await ph.close();
   await tv.waitForSelector('#away:not([hidden]) svg', { timeout: 5000 }); assert.match(await tv.locator('#away').innerText(), /Ann/);
   const c = await b.newContext({ viewport: { width: 390, height: 844 } }), p = await c.newPage(); await p.goto(`${t.url}/join/${g.code}`); await p.fill('#name', 'Ann'); await p.click('#join form button'); await tv.click('#knocks [data-admit]'); await press(p);
   await until('the game goes on', 20000, async () => (await moves(tv)) > 0); assert.ok(await tv.locator('#away').isHidden()); await c.close(); await g.end();

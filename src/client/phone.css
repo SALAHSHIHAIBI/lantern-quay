@@ -3,9 +3,22 @@ html, body { height: 100%; } body { font-size: 17px; }
 main { max-width: 34rem; margin: 0 auto; min-height: 100dvh; background: var(--panel); padding: max(1.4rem, env(safe-area-inset-top)) 1.2rem 1.4rem; } main > * + * { margin-top: 1rem; }
 h1 { font-size: 2.1rem; color: var(--main); } form { display: grid; gap: 1rem; } #code { text-transform: uppercase; letter-spacing: .3em; font-size: 1.6rem; }
 main.panel { height: 100dvh; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); } main.panel > * + * { margin-top: 0; }
+.panel .who { padding: .5em .6em .5em .9em; } .panel .who b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .panel .who button { min-height: 2.5em; padding: .3em .8em; font-size: .95em; color: var(--soft); }
+/* Playing and looking at the board share one row of tabs, which never moves. */
+body { --nav: 3.5rem; } .panel nav { height: var(--nav); flex: none; } .panel nav button { height: 100%; min-height: 0; }
+#map { position: fixed; inset: 0 0 calc(var(--nav) + env(safe-area-inset-bottom)); z-index: 2; background: var(--back, #14281f); color: #fff; display: grid; place-items: center; } #map iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.boarding main.panel { max-width: none; } .boarding .panel :is(.who, .body) { visibility: hidden; }
+.panel nav .call { background: var(--main); color: var(--main-ink); animation: call 1.4s ease-in-out infinite; } @keyframes call { 50% { box-shadow: inset 0 0 0 .22em var(--glow); } }
+#sheet .acts { width: min(22rem, 100%); }
 .more { display: grid; gap: .5em; border-top: 1px solid var(--line); padding-top: .9em; margin-top: 1.4em; } .more button, .more a { font: 600 .92em/1.2 var(--font); color: var(--soft); text-align: center; } .more a { padding: .7em; }
 #sheet { position: fixed; inset: 0; z-index: 12; background: var(--panel); padding: 1.6rem 1.2rem; display: grid; gap: 1rem; align-content: center; justify-items: center; text-align: center; }
 .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5em; }
 .cup { --s: 5.2em; min-height: 40dvh; align-content: center; gap: 2.6em 2.2em; padding: 1.4em 1em; }
 #rest > * + * { margin-top: 1rem; } #rest h1 { font-size: 1.6rem; } .stand { height: 27dvh; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+#sheet { overflow: auto; }
+/* A phone on its side: everything a little lower, so that the dice and the buttons fit without scrolling. */
+@media (max-height: 480px) {
+  body { --nav: 2.9rem; font-size: 15px; } main.panel { max-width: none; } .panel .who { padding-block: .25em; } .panel .body { padding-block: .5em; } .panel .body > * { max-width: 44rem; margin-inline: auto; } .panel .body > * + * { margin-top: .4em; }
+  .cup { --s: 3em; min-height: 0; padding: .9em 1em .4em; gap: .6em 1.8em; } #sheet { padding: .8rem 1.2rem; gap: .6rem; } #sheet .acts { width: min(40rem, 100%); grid-template-columns: 1fr 1fr; }
+}

@@ -21,7 +21,9 @@ declare const VERSION: string;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 let view: View | null = null, words: Words, board: Stage | null = null, invite = '', busy = false, menuOpen = false, pieces = '', recent: RecentGame[] = [], cash: number[] = [], looking: number | null = null, designs = ['classic'], noteTimer = 0;
 /** Opened the table here, joined it from here, or only watching. */
-let mode: 'host' | 'guest' | 'watch' | '' = '', table = '', token = '', name = store.get('name'), knocks: { id: number; name: string; seat: number }[] = [], pass = '', sheet: '' | 'share' | 'invite' | 'private' = '';
+let mode: 'host' | 'guest' | 'watch' | '' = '', table = '', token = '', name = store.get('name'), knocks: { id: number; name: string; seat: number }[] = [], pass = '', sheet: '' | 'share' | 'invite' | 'private' | 'settings' | 'game' = '';
+/** This page is the board inside a phone's page: only the board, who has what, and what is happening. */
+const inside = self !== top; let asleep = false, laid = false;
 const queue: View[] = [];
 /** The player whose controls belong on this screen: your own, or on a shared screen whoever's turn it is. */
 function mine(v: View): number {
@@ -41,6 +43,10 @@ function note(text: string, keep = false) { $('note').textContent = text; $('not
 function fit() {
   const w = innerWidth, h = innerHeight, narrow = w < h * 1.15, rem = Math.max(narrow ? 13 : 11.5, Math.min(w / (narrow ? 50 : 120), h / 67.5)); document.documentElement.style.fontSize = rem + 'px'; document.body.classList.toggle('narrow', narrow);
   if (!board) return; const game = !!view?.game;
+  if (inside) {
+    const list = $('players').getBoundingClientRect(), say = $('say'), gap = rem * 0.4; if (narrow) say.style.top = `${list.bottom + gap}px`; else say.style.top = ''; const line = say.getBoundingClientRect();
+    const box = !game ? { x: 0, y: 0, w, h } : narrow ? { x: 0, y: line.bottom + gap, w, h: h - line.bottom - gap } : { x: list.right, y: 0, w: line.left - list.right, h }; board.resize(w, h, box); return;
+  }
   board.resize(w, h, narrow ? { x: 0, y: game ? rem * 9 : 0, w, h: game ? h * 0.46 : h } : game ? { x: rem * 21, y: rem, w: w - rem * 49, h: h - rem * (flat ? 2 : 4) } : { x: 0, y: 0, w, h });
 }
 addEventListener('resize', fit);
@@ -55,13 +61,14 @@ async function design(id: string) {
   const url = designFile(id, 'scene.js'); let b: Stage;
   try {
     const scene = await import(url) as SceneModule; hasSolid = !!scene.solid; const solid = !flat && !!scene.solid; document.body.classList.toggle('solid', solid);
-    if (solid) { const t = new Table3D(el, $('tags'), await scene.solid!(words), play); t.onpick = look; t.onturn = on => { $('whole').hidden = !on; }; $('whole').onclick = () => t.reset(); b = t; }
+    if (solid) { const t = new Table3D(el, $('tags'), await scene.solid!(words), play); t.onpick = look; t.onturn = on => { $('whole').hidden = !on && !inside; }; $('whole').onclick = () => { if (inside) closer(t, !t.close); else t.reset(); }; if (inside) { t.phone = true; $('whole').hidden = false; closer(t, true); } b = t; }
     else { const f = new Board3D(el, await scene.default(words), play); el.addEventListener('click', e => { if (!grabbed) look(f.pick(e.clientX, e.clientY)); }); b = f; }
   } catch (e) { console.error(e); note('This browser cannot show 3D. Try a current Chrome, Edge, Safari or Firefox.', true); return; }
   // A sleeping computer can lose the picture. Loading the page again brings it back, and the game is on the server.
   el.addEventListener('webglcontextlost', () => { if (board === b) reload(); });
   board = b; setMotion(motion); fit(); await b.start(); fit(); b.rest();
 }
+const closer = (t: Table3D, on: boolean) => { t.nearer(on); $('whole').textContent = on ? 'Whole board' : 'Closer'; };
 /** Someone pressed a space: show its deed, or put it away. */
 function look(i: number | null) { if (!view?.game) return; looking = i !== null && 'price' in BOARD[i] && i !== looking ? i : null; if (!busy) info(view); }
 /** Draws the game again after this screen's view was changed. In the middle of something, that happens by itself with the next update. */
@@ -87,9 +94,9 @@ async function showTrade(v: View, t: Extract<Phase, { k: 'trade' }>) {
 /** Computer players have opinions: one remark a turn at most, only about things that matter to them, and the game never waits for it. Every screen picks the same one. */
 function remark(v: View, p: number, k: RemarkKey) { const list = words.remarks?.[k]; if (said || !list?.length || p < 0 || v.seats[p].kind !== 'bot' || skipping || hurry) return; said = true; board?.speak(p, list[(v.moves + p) % list.length]); }
 /** Straight to the next turn. Only on this screen: others see everything in their own time. */
-function skip(on: boolean) { skipping = on; if (on) { skipped = true; $('trade').hidden = true; } board?.jump(on || hurry); $('skip').classList.toggle('on', on); $('skip').textContent = on ? 'Skipping this turn' : 'Skip'; }
+function skip(on: boolean) { skipping = on; if (on) { skipped = true; $('trade').hidden = true; } board?.jump(on || hurry || asleep); $('skip').classList.toggle('on', on); $('skip').textContent = on ? 'Skipping this turn' : 'Skip'; }
 /** This screen has fallen behind the others, so catch up. */
-function keepUp(v: View) { const behind = queue.filter(q => q.events.length).length; hurry = behind > 2; if (board) { board.speed = SPEED[v.room.pace ?? 'relaxed'] * (behind > 1 ? 1.8 : 1); board.jump(skipping || hurry); } }
+function keepUp(v: View) { const behind = queue.filter(q => q.events.length).length; hurry = behind > 2; if (board) { board.speed = SPEED[v.room.pace ?? 'relaxed'] * (behind > 1 ? 1.8 : 1); board.jump(skipping || hurry || asleep); } }
 
 async function showEvent(e: Event, v: View, before: View | null, row: number) {
   const s = v.game!, who = names(v), b = board, text = describe(words, e, who, s); if (e.e === 'turn') { said = false; built = 0; if (skipping) skip(false); } keepUp(v);
@@ -147,8 +154,8 @@ function drawPlayers(v: View) {
 }
 const gives = (x: Side) => [...x.deeds.map(i => chip(words, i) + esc(words.spaces[i])), ...(x.cash ? [words.money(x.cash)] : []), ...(x.passes ? [`${x.passes} × ${esc(say(words, 'pass-card'))}`] : [])].map(t => `<li>${t}</li>`).join('');
 function info(v: View) {
-  const s = v.game!, ph = s.phase, space = looking ?? (ph.k === 'buy' || (ph.k === 'auction' && ph.lot === 'deed') ? ph.space : null), who = names(v), couch = !$('local').hidden && looking === null; let html = space !== null && !couch ? deedCard(words, space, s, who) : '';
-  if (ph.k === 'trade' && looking === null && mine(v) !== actor(s)) { html = `<div class="deed two"><div><h4>${esc(who[ph.from])} gives</h4><ul>${gives(ph.give)}</ul></div><div><h4>${esc(who[ph.to])} gives</h4><ul>${gives(ph.get)}</ul></div></div>`; }
+  const s = v.game!, ph = s.phase, space = looking ?? (ph.k === 'buy' || (ph.k === 'auction' && ph.lot === 'deed') ? ph.space : null), who = names(v), couch = !$('local').hidden && looking === null; let html = space !== null && !couch && !(inside && looking === null) ? deedCard(words, space, s, who) : '';
+  if (ph.k === 'trade' && !inside && looking === null && mine(v) !== actor(s)) { html = `<div class="deed two"><div><h4>${esc(who[ph.from])} gives</h4><ul>${gives(ph.give)}</ul></div><div><h4>${esc(who[ph.to])} gives</h4><ul>${gives(ph.get)}</ul></div></div>`; }
   $('info').innerHTML = html; board?.highlight(space);
 }
 /** The player to move is not here. Say how to go on, instead of only waiting. */
@@ -163,12 +170,12 @@ function shake(n: number) { if (!busy && !queue.length) board?.hold(n); }
 function render(v: View) {
   const s = v.game; $('menubtn').hidden = false; $('away').hidden = true; const stopped = !!s && !!v.room.paused, room = $('room'), newly = room.hidden; room.hidden = !stopped; if (stopped) { room.innerHTML = `<div>${roomCard(words, v)}<button data-m="copy">Copy the link for friends</button></div>`; if (newly && !menuOpen) focusFirst(room); } $('players').hidden = $('side').hidden = !s;
   if (!s) { cash = []; pieces = ''; board?.players([]); board?.sync(null, -1); board?.highlight(null); fit(); $('feed').innerHTML = ''; lobby(v); if (menuOpen) menu(); return; }
-  $('lobby').hidden = true; if (lined) endLineup(); if (picking >= 0) closePick(); cash = s.players.map(p => p.cash); crew(v); drawPlayers(v); const now = actor(s), seat = v.seats[now], who = names(v), ph = s.phase, me = mine(v), my = me >= 0 && !stopped;
+  $('lobby').hidden = true; if (lined) endLineup(); if (picking >= 0) closePick(); cash = s.players.map(p => p.cash); crew(v); drawPlayers(v); if (inside && !laid) { laid = true; fit(); } const now = actor(s), seat = v.seats[now], who = names(v), ph = s.phase, me = mine(v), my = me >= 0 && !stopped && !inside;
   $('local').hidden = !my; if (my) { local.update(v, me, v.seats[me].auto ? `<div class="acts"><button class="main" ${c({ c: 'auto', seat: me, on: false })}>The computer is playing for you. Take over</button></div>` : ''); if (!menuOpen && !$('local').contains(document.activeElement)) focusFirst($('local')); }
   const people = now >= 0 && seat.kind !== 'bot' && !seat.auto; if (!queue.length) hurry = false; if (people && skipping) skip(false);
   if (board) { board.sync(s, now); if (!queue.length) { if (now < 0) board.rest(); else if (people) void board.focus(now); } } advise(); looking = null; info(v); if (!stopped) away(v, now);
   if (stopped) headline('Paused');
-  else if (ph.k === 'over') { headline(say(words, 'e-over', { p: who[ph.winner] })); if (!menuOpen) openMenu(); }
+  else if (ph.k === 'over') { headline(say(words, 'e-over', { p: who[ph.winner] })); if (!menuOpen && !inside) openMenu(); }
   else if (ph.k === 'auction') headline(`${ph.leader < 0 ? say(words, 'h-no-bid') : say(words, 'h-bid', { p: who[ph.leader], n: words.money(ph.bid) })}. ${who[now]}'s bid`);
   else headline(`${who[now]}${now === me ? ', your move' : seat.kind === 'bot' || seat.auto ? ' is thinking' : !seat.online ? ' is away' : mode === 'host' && seat.kind === 'phone' && !seat.board ? ', look at your phone' : '\'s turn'}`);
 }
@@ -193,6 +200,7 @@ function openPick(seat: number) { picking = seat; $('pick').hidden = false; pick
 function closePick() { picking = locking = -1; picker.stop(); $('pick').hidden = true; focusFirst(area()); }
 /** Everyone who has joined, against the wall. A design without characters has no line-up. */
 async function lineup(v: View) {
+  if (inside) return;
   latest = v;
   if (lined !== v.design) {
     endLineup(); lined = v.design; const url = designFile(v.design, 'scene.js');
@@ -206,18 +214,26 @@ async function lineup(v: View) {
 }
 function endLineup() { line?.stop(); line = null; lined = ''; $('lobby').classList.remove('lined'); const old = $('line').querySelector('canvas')!; old.replaceWith(old.cloneNode()); }
 /** Once, where the computer asks for less motion: say what that changes and how to change it back. */
-function advise() { if (less && motion === 'reduced' && !store.get('motion')) $('tip').hidden = false; }
+function advise() { if (!inside && less && motion === 'reduced' && !store.get('motion')) $('tip').hidden = false; }
 const own = () => privateLink(view!.code, mode === 'host', mode === 'host' ? saved().key ?? '' : token);
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 function openMenu() { menuOpen = true; sheet = ''; menu(); focusFirst($('menu')); }
 function closeMenu() { menuOpen = false; $('menu').hidden = true; focusFirst(area()); }
 function menu() {
   const v = view, g = v?.game, over = g?.phase.k === 'over', el = $('menu'); if (!v) return; el.hidden = false;
   const last = over && g ? `<h2>${esc(say(words, 'e-over', { p: names(v)[(g.phase as { winner: number }).winner] }))}</h2>` : '<h2>Menu</h2>';
-  if (sheet) {
+  if (sheet && sheet !== 'settings' && sheet !== 'game') {
     el.innerHTML = `<div>${sheet === 'share' ? `${shareCard(pass)}<button data-m="private">Show a private link to keep</button>` : sheet === 'invite' ? linkCard('Invite friends', invite, `Friends scan this, or open the link. They are in straight away. The code is <b>${esc(v.code)}</b>.`, 'data-m="copy"') : linkCard('Your private link', own(), 'It always brings you back to your place, on any device. Keep it to yourself: whoever has it can play as you.', 'data-m="copyown"')}<button data-m="close" class="main">Done</button></div>`; return;
   }
   const seats = g && !over ? v.seats.flatMap((s, i) => (s.kind === 'bot' || g.players[i].out || !(v.host || i === v.you) ? [] : [`<button ${c({ c: 'auto', seat: i, on: !s.auto })}>${s.auto ? `Give control back to ${esc(nameOf(words, s))}` : `Let the computer play for ${esc(nameOf(words, s))}`}</button><button class="warn" data-twice="${esc(say(words, 'h-quit', { p: nameOf(words, s) }))}" ${c({ c: 'surrender', seat: i })}>Surrender for ${esc(nameOf(words, s))}</button>`])).join('') : '', plays = mode !== 'watch';
-  el.innerHTML = `<div>${last}${over && v.host ? `<button class="main" ${c({ c: 'restart' })}>Play again</button><button ${c({ c: 'lobby' })}>Change players</button>` : ''}<button data-m="close" class="${over && v.host ? '' : 'main'}">${over ? 'Look at the board' : g ? 'Keep playing' : 'Close'}</button><button data-m="invite">Invite friends</button>${plays ? '<button data-m="share">Use another device too</button>' : ''}<div class="two"><button data-m="sound">Sound ${sound.on ? 'on' : 'off'}</button><button data-m="full">Full screen</button>${hasSolid ? `<button data-m="look">View: ${flat ? '2D' : '3D'}</button>` : ''}<button data-m="motion">Animations: ${motion}</button>${v.host ? `<button data-m="pace">Pace: ${v.room.pace ?? 'relaxed'}</button><button data-m="trades">Trades: ${v.room.trades === 'side' ? 'at the side' : 'pause to show'}</button>` : ''}</div>${seats}${g && !over && mode === 'host' && !v.room.paused ? `<button ${c({ c: 'pause' })}>Pause the game</button>` : ''}${g && !over && v.host ? '<button data-m="restart">Restart with the same players</button><button class="warn" data-m="end">Stop this game</button><small>A stopped game can be picked up again for a day.</small>' : ''}<button data-m="leave">Go to the start page</button><p>Table <b>${esc(v.code)}</b>, version ${VERSION}</p></div>`;
+  // One short list. What is needed less often is one step further.
+  const back = '<div class="two"><button data-m="back">Back</button><button data-m="close" class="main">Done</button></div>', host = g && !over && v.host;
+  if (sheet === 'settings') {
+    const row = (m: string, name: string, now: string) => `<button data-m="${m}" class="set"><span>${name}</span><b>${now}</b></button>`;
+    el.innerHTML = `<div><h2>Settings</h2>${row('sound', 'Sound', sound.on ? 'On' : 'Off')}${hasSolid ? row('look', 'View', flat ? '2D' : '3D') : ''}${row('motion', 'Animations', cap(motion))}${row('full', 'Full screen', document.fullscreenElement ? 'On' : 'Off')}${v.host ? `<h3>For everyone</h3>${row('pace', 'Pace', cap(v.room.pace ?? 'relaxed'))}${row('trades', 'Agreed trades', v.room.trades === 'side' ? 'At the side' : 'Pause to show')}` : ''}${back}</div>`; return;
+  }
+  if (sheet === 'game') { el.innerHTML = `<div><h2>Players and game</h2>${seats}${host ? '<h3>For everyone</h3><button data-m="restart">Restart with the same players</button><button class="warn" data-m="end">Stop this game</button><small>A stopped game can be picked up again for a day.</small>' : ''}${back}</div>`; return; }
+  el.innerHTML = `<div>${last}${over && v.host ? `<button class="main" ${c({ c: 'restart' })}>Play again</button><button ${c({ c: 'lobby' })}>Change players</button>` : ''}<button data-m="close" class="${over && v.host ? '' : 'main'}">${over ? 'Look at the board' : g ? 'Keep playing' : 'Close'}</button>${host && mode === 'host' && !v.room.paused ? `<button ${c({ c: 'pause' })}>Pause the game</button>` : ''}<button data-m="invite">Invite friends</button>${plays ? '<button data-m="share">Use another device too</button>' : ''}<button data-m="settings">Settings</button>${seats || host ? '<button data-m="game">Players and game</button>' : ''}<button data-m="leave">Go to the start page</button><p>Table <b>${esc(v.code)}</b>, version ${VERSION}</p></div>`;
 }
 // ---- Before there is a table ----
 const hello = () => `<div class="hello"><h1>${esc(words.title)}</h1><p>${esc(words.tagline)}</p></div>`;
@@ -229,7 +245,7 @@ async function start(error = '') {
 }
 /** Someone followed a link on a computer. Ask who they are. */
 async function ask(error = '') {
-  await design('classic'); view = null; fit(); const el = $('lobby'); el.hidden = false; $('menubtn').hidden = true; $('players').hidden = $('side').hidden = true;
+  if (inside) return; await design('classic'); view = null; fit(); const el = $('lobby'); el.hidden = false; $('menubtn').hidden = true; $('players').hidden = $('side').hidden = true;
   if (lined) endLineup(); $('rest').innerHTML = `${hello()}<div class="setup"><h2>Join table ${esc(table)}</h2><form class="line" data-f="join"><input id="name" maxlength="14" autocomplete="nickname" placeholder="Your name" aria-label="Your name" value="${esc(name)}"><button class="main">Take a seat</button></form><p>You see the board here, and play only for yourself.</p><hr><button data-m="watch">Only watch</button><button data-m="home">Go to the start page</button></div>`;
   $('name').focus(); if (error) note(error);
 }
@@ -266,7 +282,8 @@ document.addEventListener('click', e => {
   else if (m === 'copy') navigator.clipboard.writeText(invite).then(() => note('Link copied. Send it to your friends'), () => note(invite, true));
   else if (m === 'share') link.send({ m: 'share', secret: mode === 'host' ? saved().key ?? '' : token, name });
   else if (m === 'leave') { store.set('table', ''); go('/'); }
-  else if (m === 'private' || m === 'invite') { sheet = m; menu(); focusFirst($('menu')); }
+  else if (m === 'back') { sheet = ''; menu(); focusFirst($('menu')); }
+  else if (m === 'private' || m === 'invite' || m === 'settings' || m === 'game') { sheet = m; menu(); focusFirst($('menu')); }
   else if (m === 'copyown') navigator.clipboard.writeText(own()).then(() => note('Private link copied'), () => note('Copying is not possible in this browser'));
   else if (m === 'home') go('/'); else if (m === 'host') { store.set('table', ''); open('host'); } else if (m === 'watch') open('watch');
 });
@@ -289,6 +306,12 @@ listen({
   stick: (x, y, pad) => { let s = sticks.get(pad); if (!s) sticks.set(pad, s = new Stick()); s.read(x, y, performance.now(), local.hand, () => !busy && !menuOpen && local.rolls && !local.hand.holding && allowed(pad)); },
 });
 
+// Out of sight on a phone: let go of the line, so that nobody waits for this board, and pick the game up again when it is looked at.
+if (inside) {
+  addEventListener('look', () => { asleep = !!self.frameElement?.parentElement?.hidden; if (asleep) { link.stop(); queue.length = 0; board?.jump(true); } else { board?.jump(false); fit(); link.open(); } });
+  $('info').addEventListener('click', () => look(null));
+}
+
 const saved = () => { try { return JSON.parse(store.get('table') || '{}') as { code?: string; key?: string }; } catch { return {}; } };
 let watching = '';
 /** Our seat is gone, so back to the page for joining. */
@@ -308,7 +331,9 @@ const link = new Link(() => (mode === 'host' ? { m: 'host', ...saved() } : mode 
 fit();
 // A phone that opens the plain address wants its seat, not a second big screen. The join page links back here.
 const [, page, wanted] = location.pathname.split('/');
+document.body.classList.toggle('inside', inside);
 if (page !== 'play' && isPhone() && !location.search.includes('screen')) location.replace('/join');
+else if (page === 'play' && !inside && isPhone() && store.get(`seat-${wanted}`)) location.replace(`/join/${wanted}`);
 else void fetch('/designs.json').then(r => r.json()).then(async d => {
   designs = d; await design('classic');
   if (page === 'play') { table = decodeURIComponent(wanted ?? '').toUpperCase().slice(0, 4); token = store.get(`seat-${table}`); if (token) open('guest'); else await ask(); }
