@@ -120,10 +120,12 @@ test('players who share the big screen are played for when it goes, and take ove
   for (let i = 0; i < 6; i++) { const v = a.view; if (actor(v.game!) === 1) await a.cmd({ c: 'act', seat: 1, a: decide(v.game!), moves: v.moves }); else await a.until(() => a.view.moves > v.moves); }
   const back = await s.link(); await host(back, { code: h.code, key: h.key }); assert.equal(back.view.seats[0].online, true); await s.app.close();
 });
-test('the host lets people in, and nobody sits down without that', async () => {
-  const s = await serve(), tv = await s.link(), a = await s.link(), b = await s.link(), h = await host(tv); tv.polite = false; a.send({ m: 'join', code: h.code, name: 'Ann' }); await a.get('knocking'); await tv.until(() => tv.knocks.length); assert.equal(tv.view.seats.length, 0);
-  assert.equal((a.send({ m: 'cmd', id: '1', c: { c: 'start' } }), await a.get('error')).code, 'bad-message'); tv.send({ m: 'admit', id: tv.knocks[0].id, ok: true }); await a.until(() => a.view?.you === 0); assert.equal(a.view.host, false);
-  b.send({ m: 'join', code: h.code, name: 'Ben' }); await b.get('knocking'); await tv.until(() => tv.knocks.length); tv.send({ m: 'admit', id: tv.knocks[0].id, ok: false }); assert.equal((await b.get('gone')).code, 'not-let-in'); assert.equal(tv.view.seats.length, 1); await s.app.close();
+test('the code is enough before a game, the host can remove somebody, and in a running game a seat is only given by the host', async () => {
+  const s = await serve(), tv = await s.link(), a = await s.link(), b = await s.link(), h = await host(tv); tv.polite = false;
+  await join1(a, h.code, 'Ann'); await join1(b, h.code, 'Ben'); await tv.until(() => tv.view.seats.length === 2); assert.deepEqual(tv.view.seats.map(x => x.name), ['Ann', 'Ben']); assert.equal(tv.knocks.length, 0); assert.equal(a.view.host, false);
+  assert.equal(await tv.cmd({ c: 'remove', seat: 1 }), 'ok'); await b.until(() => b.view.you < 0); await tv.cmd({ c: 'addBot', skill: 'easy' }); await tv.cmd({ c: 'start' });
+  const c = await s.link(); c.send({ m: 'join', code: h.code, name: 'Eve' }); assert.equal((await c.get('error')).code, 'started');
+  a.ws.close(); await tv.until(() => !tv.view.seats[0].online); c.send({ m: 'join', code: h.code, name: 'Ann' }); await c.get('knocking'); await tv.until(() => tv.knocks.length); assert.equal(tv.view.seats[0].online, false); tv.send({ m: 'admit', id: tv.knocks[0].id, ok: false }); assert.equal((await c.get('gone')).code, 'not-let-in'); await s.app.close();
 });
 test('everybody leaves: the game is paused, is listed for each of them, can be asked for, and goes on when all are back', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'saves-')), quick = { pace: { ...pace, left: 60, away: 60000 } }; let s = await serve(folder, quick), tv = await s.link(), a = await s.link(), b = await s.link(); const h = await host(tv), ja = await join1(a, h.code, 'Ann'), jb = await join1(b, h.code, 'Ben'); await tv.cmd({ c: 'start' });

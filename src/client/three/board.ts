@@ -2,7 +2,7 @@
 // A design supplies the looks and the positions through `Look`; nothing here knows the shape of a board.
 import {
   Color, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, NeutralToneMapping, Object3D, PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Quaternion, Raycaster,
-  RingGeometry, Scene, Vector2, Vector3, WebGLRenderer, type BufferGeometry, type Material,
+  Scene, Vector2, Vector3, WebGLRenderer, type BufferGeometry, type Material,
 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { BOARD, HOTEL, N } from '../../engine/board.ts';
@@ -38,7 +38,7 @@ export class Board3D implements Stage {
     const flat = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     this.shades = many({ geometry: flat, material: new MeshBasicMaterial({ color: '#20262b', transparent: true, opacity: 0.45, depthWrite: false }) }, 28, false);
     this.glow = new Mesh(flat, new MeshBasicMaterial({ color: '#ffd24a', transparent: true, opacity: 0.42, depthWrite: false })); this.glow.visible = false; scene.add(this.glow);
-    this.ring = new Mesh(new RingGeometry(0.62, 0.8, 40).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: '#ffd24a', transparent: true, opacity: 0.95, depthWrite: false })); this.ring.visible = false; scene.add(this.ring);
+    this.ring = new Mesh(flat, new MeshBasicMaterial({ color: '#ff9a1f', transparent: true, opacity: 0.45, depthWrite: false })); this.ring.visible = false; scene.add(this.ring);
     this.dice = [0, 1].map(i => { const d = look.dice.make(), t = look.dice.tray; d.position.set(t.x + (i ? 0.7 : -0.7) * look.dice.size, t.y + look.dice.size / 2, t.z); scene.add(d); return d; });
     this.home(true); warmDice(); this.frame = requestAnimationFrame(this.tick);
   }
@@ -170,7 +170,7 @@ export class Board3D implements Stage {
       for (const g of groups) { const [space, jail] = g.split(':').map(Number); for (const [i, to] of this.spots(space, !!jail)) { this.pieces[i].position.copy(to.p); this.pieces[i].rotation.set(0, to.turn, 0); } }
       if (!this.thrown) this.dice.forEach((d, i) => d.children[0].quaternion.setFromUnitVectors(this.look.dice.faces[s.dice[i] - 1], up));
     }
-    const o = this.pieces[now]; this.ring.visible = !!s && !!o && now >= 0; if (this.ring.visible) { this.ring.position.copy(o.position); this.ring.position.y += 0.03; this.ring.scale.setScalar(0.55); }
+    const o = this.pieces[now]; this.ring.visible = !!s && !!o && now >= 0; if (this.ring.visible) { const a = this.look.area(this.at[now].space); this.ring.position.set(a.x, a.y + 0.014, a.z); this.ring.rotation.y = a.turn; this.ring.scale.set(a.w, 1, a.d); }
     this.touch();
   }
   /** Drops the newest building onto its place. */

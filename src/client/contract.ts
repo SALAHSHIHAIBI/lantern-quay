@@ -1,5 +1,6 @@
 // What every design must supply. The types make the build fail when anything is missing.
 // A design folder holds words.ts (used by phones and the big screen), scene.ts (3D, big screen only) and style.css.
+import type { Gait } from './three/walk.ts';
 import type { Mesh, Object3D, Scene, BufferGeometry, Material, Vector3 } from 'three';
 import type { ErrorCode } from '../table/protocol.ts';
 
@@ -88,6 +89,8 @@ export interface CastLook {
   /** What each one holds up. */ board(n: number, name: string, alias: string, color: string): Mesh;
 }
 export interface SolidLook extends Look {
+  /** What the everyday view must show, usually only the board, so that it can be read. `corners` is the whole table, for when things go from one place to another. */ frame?: [number, number, number][];
+  /** How a piece moves along in its own way. Without it, pieces glide. */ gait?(token: number): Gait;
   /** Where a player's money and deeds lie, or the bank's (-1), for a table of `n`. `w` is how much room there is. */
   seat(i: number, n: number): Place;
   plaque(name: string, color: string, ink: string, back: boolean): Mesh;

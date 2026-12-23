@@ -18,32 +18,46 @@ export function place(i: number, x: number, z: number, w: number, d: number, y =
   return { x: px, y, z: pz, w, d, turn: (-q * Math.PI) / 2 };
 }
 
+// ---- What goes where on a space ----
+// Everything printed is upright, whichever side it is on, and nothing ever stands on it: buildings go on the inner edge, words come
+// next, and pieces have a strip of their own. On the near side pieces stand behind the words, since they would hide what is behind them.
+const NEAR = 0, FAR = 2;
+export const wordsAt = (i: number) => { const q = quarter(i); return q === NEAR ? place(i, 0, 0.42, 0.94, 0.74) : q === FAR ? place(i, 0, -0.06, 0.94, 0.7) : place(i, 0, 0, 0.7, 0.92); };
+export function standAt(i: number, jail: boolean): Place {
+  const q = quarter(i), turn = (-q * Math.PI) / 2, c = place(i, 0, 0, 0, 0); if (!isCorner(i)) return place(i, 0, q === NEAR ? -0.18 : 0.6, 0.94, 0.4);
+  if (i === 10) return jail ? { x: c.x + 0.22, y: TOP, z: c.z - 0.36, w: 0.7, d: 0.9, turn } : { x: c.x - 0.56, y: TOP, z: c.z - 0.2, w: 1.1, d: 0.4, turn }; // the cell, and the path beside it
+  return q % 2 ? { x: c.x, y: TOP, z: c.z - 0.34, w: 0.75, d: 1.4, turn } : { x: c.x, y: TOP, z: c.z - 0.34, w: 1.4, d: 0.75, turn };
+}
+
 // ---- The printed board ----
-/** `solid` leaves out what the solid table builds as models: the pictures on the spaces, and the painted town in the middle. */
+/** `solid` leaves out the middle, which the solid table builds itself. */
 export function print(c: CanvasRenderingContext2D, S: number, w: Words, solid = false) {
   const u = S / SIDE, title = 'Josefin, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
   c.fillStyle = FIELD; c.fillRect(0, 0, S, S);
-  const text = (s: string, x: number, y: number, size: number, weight = 600, font = title, max = 0.92) => { // wraps on spaces, and shrinks a long word
-    const lines: string[] = []; c.font = `${weight} ${size}px ${font}`;
-    for (const word of s.split(' ')) { const l = lines.at(-1); if (l !== undefined && c.measureText(l + ' ' + word).width <= max) lines[lines.length - 1] = l + ' ' + word; else lines.push(word); }
-    const wide = Math.max(...lines.map(l => c.measureText(l).width)); if (wide > max) c.font = `${weight} ${(size * max) / wide}px ${font}`;
-    lines.forEach((l, k) => c.fillText(l, x, y + k * size * 1.05));
+  /** The largest size up to `size` at which the words fit, broken into lines on spaces. */
+  const text = (s: string, x: number, y: number, size: number, weight = 700, font = 'Figtree, sans-serif', wide = 0.92, high = 9) => {
+    // Measured and drawn a hundred times larger, since browsers round the widths of tiny letters.
+    const lines: string[] = [], K = 100; for (; size > 0.05; size -= 0.004) {
+      lines.length = 0; c.font = `${weight} ${size * K}px ${font}`; for (const word of s.split(' ')) { const l = lines.at(-1); if (l !== undefined && c.measureText(l + ' ' + word).width <= wide * K) lines[lines.length - 1] = l + ' ' + word; else lines.push(word); }
+      if (lines.length * size <= high && lines.every(l => c.measureText(l).width <= wide * K)) break;
+    } c.save(); c.translate(x, y); c.scale(1 / K, 1 / K); c.strokeStyle = c.fillStyle; c.lineWidth = 1.3; // a camera thins dark letters on pale card, so they are printed a little heavier
+    lines.forEach((l, k) => { const at = (k - (lines.length - 1) / 2) * size * K; c.strokeText(l, 0, at); c.fillText(l, 0, at); }); c.restore();
   };
   BOARD.forEach((b, i) => {
     c.save(); c.translate(S / 2, S / 2); c.rotate((quarter(i) * Math.PI) / 2); c.scale(u, u);
     const k = i % 10, W = k ? 1 : CORNER, x = k ? HALF - CORNER - k : HALF - CORNER, y = HALF - CORNER; c.translate(x, y);
     c.fillStyle = PAPER; c.fillRect(0, 0, W, CORNER); c.strokeStyle = INK; c.lineWidth = 0.022;
-    c.fillStyle = INK;
-    if (b.kind === 'street') { c.fillStyle = w.groups[b.group].color; c.fillRect(0, 0, 1, BAR); c.strokeRect(0, 0, 1, BAR); c.fillStyle = INK; text(w.spaces[i], 0.5, 0.53, 0.17, 700); }
-    else if (k) text(w.spaces[i], 0.5, solid ? 0.6 : 0.21, 0.165, 700);
-    if (k && 'price' in b) text(w.money(b.price), 0.5, 1.45, 0.185, 700); if (b.kind === 'tax') text(`Pay ${w.money(b.amount)}`, 0.5, 1.45, 0.16, 700);
-    if (!solid) {
-    if (b.kind === 'station') { c.fillStyle = '#2b2f33'; train(c, 0.5, 0.88); } if (b.kind === 'tax') { c.fillStyle = '#a87a16'; gem(c, 0.5, 0.92); }
-    if (b.kind === 'utility') { c.fillStyle = i === 12 ? '#d99a12' : '#2f7fb8'; i === 12 ? bolt(c, 0.5, 0.88) : drop(c, 0.5, 0.9); }
-    if (b.kind === 'card') { c.fillStyle = w.decks[b.deck].color; if (b.deck) chest(c, 0.5, 0.95); else text('?', 0.5, 0.98, 0.85, 700); }
-    }
-    if (!k) corner(c, b.kind, w, i, text);
-    c.strokeStyle = INK; c.lineWidth = 0.022; c.strokeRect(0, 0, W, CORNER); c.restore();
+    if (b.kind === 'street') { c.fillStyle = w.groups[b.group].color; c.fillRect(0, 0, 1, BAR); c.strokeRect(0, 0, 1, BAR); }
+    c.strokeRect(0, 0, W, CORNER); c.restore();
+    // From here on everything is upright.
+    c.save(); c.translate(S / 2, S / 2); c.scale(u, u); c.fillStyle = INK;
+    if (!k) { const p = place(i, 0, 0, 0, 0); c.translate(p.x - CORNER / 2, p.z - CORNER / 2); corner(c, b.kind, w, i, text); c.restore(); return; }
+    const t = wordsAt(i), low = b.kind === 'card' ? '' : b.kind === 'tax' ? `Pay\u00a0${w.money(b.amount)}` : 'price' in b ? w.money(b.price) : '';
+    text(w.spaces[i], t.x, t.z - (low ? 0.12 : 0), 0.26, 800, undefined, t.w, t.d - (low ? 0.24 : 0)); if (low) text(low, t.x, t.z + t.d / 2 - 0.11, 0.23, 900, undefined, t.w);
+    if (b.kind !== 'street') { const p = place(i, 0, -0.6, 0, 0); c.translate(p.x, p.z); c.scale(quarter(i) % 2 ? 0.38 : 0.5, quarter(i) % 2 ? 0.38 : 0.5);
+      if (b.kind === 'station') { c.fillStyle = '#2b2f33'; train(c, 0, 0); } else if (b.kind === 'tax') { c.fillStyle = '#a87a16'; gem(c, 0, 0); } else if (b.kind === 'utility') { c.fillStyle = i === 12 ? '#d99a12' : '#2f7fb8'; if (i === 12) bolt(c, 0, 0); else drop(c, 0, 0); }
+      else if (b.kind === 'card') { c.fillStyle = w.decks[b.deck].color; if (b.deck) chest(c, 0, 0); else text('?', 0, 0.05, 0.8, 800); } }
+    c.restore();
   });
   if (solid) return;
   // The middle: a border, the title and the two card spots.
@@ -76,21 +90,21 @@ const bolt = (c: C, x: number, y: number) => poly(c, x, y, 0.4, [0.15, -0.9, -0.
 function drop(c: C, x: number, y: number) { c.beginPath(); c.moveTo(x, y - 0.36); c.bezierCurveTo(x + 0.1, y - 0.14, x + 0.26, y, x + 0.26, y + 0.12); c.arc(x, y + 0.12, 0.26, 0, Math.PI); c.bezierCurveTo(x - 0.26, y, x - 0.1, y - 0.14, x, y - 0.36); c.fill(); }
 const gem = (c: C, x: number, y: number) => { poly(c, x, y, 0.36, [-0.5, -0.6, 0.5, -0.6, 0.9, -0.15, 0, 0.8, -0.9, -0.15]); c.fillStyle = PAPER; poly(c, x, y, 0.36, [-0.28, -0.4, 0.28, -0.4, 0.42, -0.15, -0.42, -0.15]); };
 function chest(c: C, x: number, y: number) { c.fillRect(x - 0.32, y - 0.02, 0.64, 0.3); c.beginPath(); c.ellipse(x, y - 0.06, 0.32, 0.2, 0, Math.PI, 0); c.fill(); c.fillStyle = '#f2c84b'; c.fillRect(x - 0.06, y - 0.08, 0.12, 0.17); }
-function corner(c: C, kind: string, w: Words, i: number, text: (s: string, x: number, y: number, size: number, weight?: number, font?: string, max?: number) => void) {
+function corner(c: C, kind: string, w: Words, i: number, text: (s: string, x: number, y: number, size: number, weight?: number, font?: string, max?: number, high?: number) => void) {
   const m = CORNER / 2;
+  // Upright, with room for pieces above the words.
+  const name = w.spaces[i].toUpperCase();
   if (kind === 'jail') {
-    c.fillStyle = '#e8842a'; c.fillRect(0.45, 0, 1.15, 1.15); c.strokeStyle = INK; c.strokeRect(0.45, 0, 1.15, 1.15); c.fillStyle = PAPER; c.fillRect(0.68, 0.23, 0.7, 0.7); c.strokeRect(0.68, 0.23, 0.7, 0.7);
-    c.lineWidth = 0.045; for (let k = 1; k < 5; k++) { c.beginPath(); c.moveTo(0.68 + k * 0.14, 0.23); c.lineTo(0.68 + k * 0.14, 0.93); c.stroke(); } c.fillStyle = INK; text(w.spaces[i].toUpperCase(), 1.02, 1.05, 0.15, 700); text('JUST VISITING', 0.86, 1.4, 0.16, 700, undefined, 1.4); return;
+    c.fillStyle = '#e8842a'; c.fillRect(0.45, 0, 1.15, 1.15); c.lineWidth = 0.022; c.strokeStyle = INK; c.strokeRect(0.45, 0, 1.15, 1.15); c.fillStyle = PAPER; c.fillRect(0.6, 0.1, 0.85, 0.75); c.strokeRect(0.6, 0.1, 0.85, 0.75);
+    c.lineWidth = 0.04; for (let k = 1; k < 6; k++) { c.beginPath(); c.moveTo(0.6 + k * 0.142, 0.1); c.lineTo(0.6 + k * 0.142, 0.85); c.stroke(); } c.fillStyle = INK; text(name, 1.02, 1.01, 0.23, 800, undefined, 1); text('JUST VISITING', m, 1.4, 0.2, 800, undefined, 1.45); return;
   }
-  c.save(); c.translate(m, m); c.rotate(-Math.PI / 4);
-  if (kind === 'go') { c.fillStyle = '#b8312a'; text(w.spaces[i].toUpperCase(), 0, -0.16, 0.78, 700, undefined, 2); poly(c, 0, 0.42, 1, [-0.62, 0, -0.34, -0.16, -0.34, -0.06, 0.6, -0.06, 0.6, 0.06, -0.34, 0.06, -0.34, 0.16]); c.fillStyle = INK; text(`Collect ${w.money(200)}`, 0, 0.7, 0.15, 600, undefined, 2); }
-  else if (kind === 'parking') { c.fillStyle = '#1f6fb5'; c.beginPath(); c.roundRect(-0.36, -0.42, 0.72, 0.72, 0.12); c.fill(); c.fillStyle = PAPER; text('P', 0, -0.02, 0.62, 700); c.fillStyle = INK; text(w.spaces[i].toUpperCase(), 0, 0.52, 0.17, 700, undefined, 1.6); }
-  else { c.fillStyle = '#2d4a7c'; dot(c, 0, -0.12, 0.38); c.fillStyle = PAPER; c.fillRect(-0.24, -0.2, 0.48, 0.16); c.fillStyle = INK; text(w.spaces[i].toUpperCase(), 0, 0.5, 0.18, 700, undefined, 1.7); }
-  c.restore();
+  if (kind === 'go') { c.fillStyle = '#b8312a'; poly(c, m, 0.42, 1, [-0.62, 0, -0.3, -0.24, -0.3, -0.09, 0.6, -0.09, 0.6, 0.09, -0.3, 0.09, -0.3, 0.24]); text(name, m, 1.05, 0.56, 800, undefined, 1.4); c.fillStyle = INK; text(`Collect ${w.money(200)}`, m, 1.42, 0.2, 700, undefined, 1.45); }
+  else if (kind === 'parking') { c.fillStyle = '#1f6fb5'; c.beginPath(); c.roundRect(m - 0.33, 0.12, 0.66, 0.66, 0.12); c.fill(); c.fillStyle = PAPER; text('P', m, 0.48, 0.56, 800); c.fillStyle = INK; text(name, m, 1.2, 0.27, 800, undefined, 1.4, 0.65); }
+  else { c.fillStyle = '#2d4a7c'; dot(c, m, 0.45, 0.35); c.fillStyle = PAPER; c.fillRect(m - 0.22, 0.38, 0.44, 0.15); c.fillStyle = INK; text(name, m, 1.2, 0.27, 800, undefined, 1.4, 0.65); }
 }
 
 // ---- The pieces, each about one unit tall, facing the player ----
-export const lathe = (pts: number[], n = 40) => { const v: Vector2[] = []; for (let i = 0; i < pts.length; i += 2) v.push(new Vector2(pts[i], pts[i + 1])); return new LatheGeometry(v, n); };
+export const lathe = (pts: number[], n = 40) => { const v: Vector2[] = []; for (let i = 0; i < pts.length; i += 2) v.push(new Vector2(pts[i], pts[i + 1])); if (v[0].y > v.at(-1)!.y) v.reverse(); /* from the top down it would come out inside out */ return new LatheGeometry(v, n); };
 export const wedge = (pts: number[], depth: number, bevel = 0.02) => { const s = new Shape(); for (let i = 0; i < pts.length; i += 2) i ? s.lineTo(pts[i], pts[i + 1]) : s.moveTo(pts[0], pts[1]); return new ExtrudeGeometry(s, { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2 }).translate(0, 0, -depth / 2); };
 export const at = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => (g: BufferGeometry) => { g.rotateX(rx).rotateY(ry).rotateZ(rz).translate(x, y, z); };
 const BRASS = '#d9a93a', CREAM = '#fff6e0', DARK = '#23282c';
@@ -128,7 +142,7 @@ function props() {
 }
 
 const make: MakeLook = async words => {
-  await Promise.all(['700 40px Josefin', '600 40px Josefin', '500 40px Josefin'].map(f => document.fonts.load(f, 'A£'))).catch(() => {});
+  await Promise.all(['700 40px Figtree', '800 40px Figtree', '900 40px Figtree', '700 40px Josefin', '600 40px Josefin', '500 40px Josefin'].map(f => document.fonts.load(f, 'A£'))).catch(() => {});
   const lift = new Group();
   const house = { geometry: tint(wedge([-0.105, 0, 0.105, 0, 0.105, 0.13, 0, 0.235, -0.105, 0.13], 0.19, 0.012), '#fff').translate(0, 0.012, 0), material: new MeshStandardMaterial({ color: '#23874c', roughness: 0.4 }) };
   const hotel = { geometry: tint(wedge([-0.23, 0, 0.23, 0, 0.23, 0.22, 0.12, 0.34, -0.12, 0.34, -0.23, 0.22], 0.22, 0.014), '#fff').translate(0, 0.014, 0), material: new MeshStandardMaterial({ color: '#c42b22', roughness: 0.4 }) };
@@ -142,12 +156,9 @@ const make: MakeLook = async words => {
       const sun = new DirectionalLight('#ffedcf', 2.1); sun.position.set(-7, 15, 6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 4, far: 32 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02; sun.shadow.radius = 3;
       scene.add(lift, table, rim, top, decks, sun, new HemisphereLight('#fff6e6', '#4a3423', 0.42), lamp(), props());
     },
-    stand(i, jail) {
-      if (BOARD[i].kind === 'jail') return jail ? place(i, 0.22, -0.22, 0.95, 0.95) : place(i, 0, 0.58, 1.4, 0.36);
-      return isCorner(i) ? place(i, 0, 0, 1.4, 1.4) : place(i, 0, 0.16, 0.94, 1.05);
-    },
+    stand: standAt,
     area: i => (isCorner(i) ? place(i, 0, 0, CORNER, CORNER) : place(i, 0, 0, 1, CORNER)),
-    token(t) { const m = join(PIECES[t](words.tokens[t].color), { roughness: 0.28, metalness: 0.25 }); m.geometry.scale(0.6, 0.6, 0.6); const g = new Group(); g.add(m); return g; },
+    token(t) { const m = join(PIECES[t](words.tokens[t].color), { roughness: 0.28, metalness: 0.25 }); m.geometry.scale(0.5, 0.5, 0.5); const g = new Group(); g.add(m); return g; },
     site: (i, k) => place(i, k === 'hotel' ? 0 : (k - 1.5) * 0.236, -CORNER / 2 + BAR / 2, 0.2, 0.2),
     house, hotel,
     marker: { geometry: new RoundedBoxGeometry(0.72, 0.07, 0.13, 2, 0.03), material: new MeshStandardMaterial({ roughness: 0.35 }) },

@@ -39,7 +39,7 @@ async function design(id: string) { if (words?.id === id) return; words = await 
 function title() { document.title = words.title; document.querySelectorAll('[data-title]').forEach(e => { e.textContent = words.title; }); }
 async function draw() {
   const v = shown = held!; await design(v.design); if (v !== shown) return;
-  if (v.you < 0) { leave('You left the table'); return; }
+  if (v.you < 0) { leave('You are no longer at this table'); return; }
   const home = '<button data-x="home">Go to the start page</button>';
   if (v.game && v.room.paused) { show('room'); wasMine = false; $('room').innerHTML = `${roomCard(words, v)}<div class="more"><button data-x="invite">Send friends the link</button>${home}</div>`; return; }
   if (v.game) {

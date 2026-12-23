@@ -134,10 +134,12 @@ export function createApp(o: Options) {
       if (c.ws.readyState !== 1) return;
       const token = known ? msg.token! : secret(), name = String(msg.name ?? '').slice(0, 40);
       if (!known) {
-        // Nobody sits down just by knowing the table code. Whoever hosts the table says who comes in, and in which seat once a game is running.
-        if (at.table.game.status !== 'lobby' && !at.table.empty.length) throw new TableError('started');
-        if (at.knocks.size >= 8 || (at.table.game.status === 'lobby' && at.table.game.seats.length >= 8)) throw new TableError('full');
-        const seat = at.table.game.status === 'lobby' ? -1 : at.table.lost(name);
+        // Before a game, the code is all it takes: the host can still remove somebody. Once a game is running every seat belongs to a person,
+        // so whoever hosts the table says who may take the place of someone who is away.
+        if (at.table.game.status === 'lobby') { if (at.table.game.seats.length >= 8) throw new TableError('full'); await sit(c, at, token, name, !!msg.board); return; }
+        if (!at.table.empty.length) throw new TableError('started');
+        if (at.knocks.size >= 8) throw new TableError('full');
+        const seat = at.table.lost(name);
         at.knocks.set(c.n, { c, key: scramble(token), token, name, seat, board: !!msg.board }); send(c, { m: 'knocking' }); for (const x of at.clients) view(at, x); return;
       }
       await sit(c, at, token, name, !!msg.board);
