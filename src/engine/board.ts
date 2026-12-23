@@ -1,78 +1,132 @@
-// The board, prices and cards. Data only: change numbers here, then run `npm run simulate`.
+// The board, prices, rents and cards. Data only. Names and card wording are our own; the numbers are the classic ones.
 export type Space =
-  | { kind: 'gate' | 'card' | 'fog' | 'fair' | 'lost'; name: string }
-  | { kind: 'dues'; name: string; amount: number }
-  | { kind: 'pier'; name: string; district: number; price: number }
-  | { kind: 'ferry' | 'works'; name: string; price: number };
+  | { kind: 'go' | 'jail' | 'parking' | 'gotojail'; name: string }
+  | { kind: 'card'; name: string; deck: number }
+  | { kind: 'tax'; name: string; amount: number }
+  | { kind: 'street'; name: string; group: number; price: number; rent: number[] }
+  | { kind: 'station' | 'utility'; name: string; price: number };
 
-export const DISTRICTS = [
-  { name: 'Netmenders', color: '#8a5a3c', lantern: 50 },
-  { name: 'Saltworks', color: '#5aa9c9', lantern: 60 },
-  { name: 'Spice Wharf', color: '#e08a1e', lantern: 90 },
-  { name: 'Glassblowers', color: '#c8385a', lantern: 110 },
-  { name: 'Silk Landing', color: '#7a4bb0', lantern: 140 },
-  { name: 'Clockmakers', color: '#2f8f5b', lantern: 160 },
-  { name: 'High Lookout', color: '#26365e', lantern: 200 },
+/** `house` is the price of each house, and of the hotel on top of four houses. */
+export const GROUPS = [
+  { name: 'Brown', color: '#8a5434', house: 50 },
+  { name: 'Light blue', color: '#8fd0ec', house: 50 },
+  { name: 'Pink', color: '#d63f94', house: 100 },
+  { name: 'Orange', color: '#ee8a1d', house: 100 },
+  { name: 'Red', color: '#d9302c', house: 150 },
+  { name: 'Yellow', color: '#f5d71e', house: 150 },
+  { name: 'Green', color: '#1f9a4d', house: 200 },
+  { name: 'Dark blue', color: '#1d4fa3', house: 200 },
 ];
+export const DECKS = ['Chance', 'Town Fund'];
+const CHANCE = 0, FUND = 1;
 
-const pier = (name: string, district: number, price: number): Space => ({ kind: 'pier', name, district, price });
-const card: Space = { kind: 'card', name: 'Tide Bottle' };
+const street = (name: string, group: number, price: number, ...rent: number[]): Space => ({ kind: 'street', name, group, price, rent });
+const station = (name: string): Space => ({ kind: 'station', name, price: 200 });
+const card = (deck: number): Space => ({ kind: 'card', name: DECKS[deck], deck });
 
+/** Rents run: empty, 1 house, 2, 3, 4, hotel. */
 export const BOARD: Space[] = [
-  { kind: 'gate', name: 'Harbour Gate' },
-  pier('Cork Lane', 0, 70), pier('Twine Steps', 0, 70), card, pier('Bobbin Yard', 0, 85),
-  pier('Brine Row', 1, 105), { kind: 'ferry', name: 'Gull Ferry', price: 180 },
-  pier('Pan Street', 1, 105), pier('Crystal Slip', 1, 125),
-  { kind: 'dues', name: 'Harbour Dues', amount: 110 },
-  pier('Clove Court', 2, 150), { kind: 'fog', name: 'Fog Bank' },
-  pier('Saffron Walk', 2, 150), pier('Pepper Stair', 2, 160), { kind: 'works', name: 'Ice House', price: 140 },
-  pier('Anise Arch', 2, 175), card, pier('Ember Alley', 3, 200), { kind: 'ferry', name: 'Heron Ferry', price: 180 },
-  pier('Prism Place', 3, 200), pier('Bottle Bridge', 3, 220), { kind: 'fair', name: 'Night Fair' },
-  pier('Loom Landing', 4, 250), card, pier('Indigo Quay', 4, 250), pier('Satin Square', 4, 270),
-  { kind: 'works', name: 'Tide Mill', price: 140 }, { kind: 'ferry', name: 'Tern Ferry', price: 180 },
-  { kind: 'lost', name: 'Lost Bearings' }, pier('Pendulum Pier', 5, 300), pier('Mainspring', 5, 300), card,
-  pier('Chime Tower', 5, 325), pier('Compass Rise', 6, 370),
-  { kind: 'dues', name: 'Lamp-Oil Levy', amount: 90 }, pier('Starboard Hall', 6, 420),
+  { kind: 'go', name: 'Go' },
+  street('Tanner Row', 0, 60, 2, 10, 30, 90, 160, 250),
+  card(FUND),
+  street('Cinder Lane', 0, 60, 4, 20, 60, 180, 320, 450),
+  { kind: 'tax', name: 'Income Tax', amount: 200 },
+  station('South Station'),
+  street('Mill Street', 1, 100, 6, 30, 90, 270, 400, 550),
+  card(CHANCE),
+  street('Canal Street', 1, 100, 6, 30, 90, 270, 400, 550),
+  street('Chapel Road', 1, 120, 8, 40, 100, 300, 450, 600),
+  { kind: 'jail', name: 'Jail' },
+  street('Orchard Way', 2, 140, 10, 50, 150, 450, 625, 750),
+  { kind: 'utility', name: 'Electric Company', price: 150 },
+  street('College Road', 2, 140, 10, 50, 150, 450, 625, 750),
+  street('Abbey Avenue', 2, 160, 12, 60, 180, 500, 700, 900),
+  station('West Station'),
+  street('Market Street', 3, 180, 14, 70, 200, 550, 750, 950),
+  card(FUND),
+  street('Foundry Road', 3, 180, 14, 70, 200, 550, 750, 950),
+  street('Cooper Street', 3, 200, 16, 80, 220, 600, 800, 1000),
+  { kind: 'parking', name: 'Free Parking' },
+  street('Theatre Row', 4, 220, 18, 90, 250, 700, 875, 1050),
+  card(CHANCE),
+  street('Museum Street', 4, 220, 18, 90, 250, 700, 875, 1050),
+  street('Guildhall Square', 4, 240, 20, 100, 300, 750, 925, 1100),
+  station('North Station'),
+  street('Garden Place', 5, 260, 22, 110, 330, 800, 975, 1150),
+  street('Fountain Court', 5, 260, 22, 110, 330, 800, 975, 1150),
+  { kind: 'utility', name: 'Water Works', price: 150 },
+  street('Crescent Hill', 5, 280, 24, 120, 360, 850, 1025, 1200),
+  { kind: 'gotojail', name: 'Go to Jail' },
+  street('Minster Close', 6, 300, 26, 130, 390, 900, 1100, 1275),
+  street('Palace Road', 6, 300, 26, 130, 390, 900, 1100, 1275),
+  card(FUND),
+  street('Embassy Row', 6, 320, 28, 150, 450, 1000, 1200, 1400),
+  station('East Station'),
+  card(CHANCE),
+  street('Royal Terrace', 7, 350, 35, 175, 500, 1100, 1300, 1500),
+  { kind: 'tax', name: 'Super Tax', amount: 100 },
+  street('Crown Gate', 7, 400, 50, 200, 600, 1400, 1700, 2000),
 ];
 export const N = BOARD.length;
-export const FOG = BOARD.findIndex(s => s.kind === 'fog');
-export const FAIR = BOARD.findIndex(s => s.kind === 'fair');
+export const JAIL = BOARD.findIndex(s => s.kind === 'jail');
 
-export const WAGE = 180;
-export const PILOT_FEE = 60;
-export const LANTERNS = 24;
-export const BEACONS = 7;
-export const BEACON_LEVEL = 4; // 1-3 are lanterns, 4 is a beacon
-export const FERRY_TOLL = [0, 30, 75, 160];
-export const WORKS_MULT = [0, 5, 12];
-/** Pier toll as a share of the price, by level 0-4. */
-const TOLL_SHARE = [0.09, 0.45, 1.25, 2.5, 3.6];
-export const pierToll = (price: number, level: number) => Math.round((price * TOLL_SHARE[level]) / 2) * 2;
-export const districtSpaces = (d: number) =>
-  BOARD.flatMap((s, i) => (s.kind === 'pier' && s.district === d ? [i] : []));
+export const START_CASH = 1500;
+export const GO_PAY = 200;
+export const JAIL_FEE = 50;
+export const HOUSES = 32;
+export const HOTELS = 12;
+export const HOTEL = 5; // levels 1-4 are houses, 5 is a hotel
+export const STATION_RENT = [0, 25, 50, 100, 200];
+export const UTILITY_MULT = [0, 4, 10];
+export const MAX_PLAYERS = 8;
+
+export const groupSpaces = (g: number) => BOARD.flatMap((s, i) => (s.kind === 'street' && s.group === g ? [i] : []));
 export const priceOf = (i: number) => { const s = BOARD[i]; return s && 'price' in s ? s.price : 0; };
+export const streetRent = (i: number, level: number) => { const s = BOARD[i]; return s?.kind === 'street' ? s.rent[level] : 0; };
 
 export type CardFx =
-  | { k: 'gain' | 'pay' | 'fromEach' | 'toEach' | 'back' | 'poorest'; n: number }
+  | { k: 'gain' | 'pay' | 'fromEach' | 'toEach' | 'back'; n: number }
   | { k: 'goto'; to: number }
-  | { k: 'ferry' | 'fog' | 'flare' }
-  | { k: 'upkeep'; lantern: number; beacon: number };
+  /** Nearest station pays double rent; nearest utility pays ten times a fresh throw. */
+  | { k: 'station' | 'utility' | 'jail' | 'pass' }
+  | { k: 'repairs'; house: number; hotel: number };
 const at = (name: string) => BOARD.findIndex(s => s.name === name);
-export const CARDS: { text: string; fx: CardFx }[] = [
-  { text: 'A fair wind carries you home. Sail to Harbour Gate.', fx: { k: 'goto', to: 0 } },
-  { text: 'You promised to judge the pie contest. Sail to the Night Fair.', fx: { k: 'goto', to: FAIR } },
-  { text: 'An invitation, sealed in blue wax. Sail to Starboard Hall.', fx: { k: 'goto', to: at('Starboard Hall') } },
-  { text: 'Someone is paying double for saffron. Sail to Saffron Walk.', fx: { k: 'goto', to: at('Saffron Walk') } },
-  { text: 'You catch the last boat. Sail on to the next ferry.', fx: { k: 'ferry' } },
-  { text: 'The anchor was never down. Drift back 4 spaces.', fx: { k: 'back', n: 4 } },
-  { text: 'The compass spins and will not stop. You are fogbound.', fx: { k: 'fog' } },
-  { text: 'A dry signal flare! Keep it to leave the fog for free.', fx: { k: 'flare' } },
-  { text: 'A second-hand flare, slightly damp. Keep it to leave the fog for free.', fx: { k: 'flare' } },
-  { text: 'An octopus pays its bar tab at last. Collect 70.', fx: { k: 'gain', n: 70 } },
-  { text: 'A crate washes up with your name on it. Collect 130.', fx: { k: 'gain', n: 130 } },
-  { text: 'A seagull took your ledger. Pay 60 for a new one.', fx: { k: 'pay', n: 60 } },
-  { text: 'Moths have found the lamps. Pay 20 for each lantern and 70 for each beacon.', fx: { k: 'upkeep', lantern: 20, beacon: 70 } },
-  { text: 'You practise the accordion at midnight. Every captain pays you 25 to stop.', fx: { k: 'fromEach', n: 25 } },
-  { text: 'Your parrot has been telling secrets. Hush each captain with 20.', fx: { k: 'toEach', n: 20 } },
-  { text: 'The guild helps whoever has least. The captain with the fewest coins collects 120.', fx: { k: 'poorest', n: 120 } },
+export const CARDS: { text: string; fx: CardFx }[][] = [
+  [
+    { text: 'Only the best address will do. Go to Crown Gate.', fx: { k: 'goto', to: at('Crown Gate') } },
+    { text: 'Back to where it all began. Go to Go and collect £200.', fx: { k: 'goto', to: 0 } },
+    { text: 'You are wanted at the town hall. Go to Guildhall Square. Collect £200 if you pass Go.', fx: { k: 'goto', to: at('Guildhall Square') } },
+    { text: 'The apples are ripe. Go to Orchard Way. Collect £200 if you pass Go.', fx: { k: 'goto', to: at('Orchard Way') } },
+    { text: 'Run for the train! Go to the next station. If it is owned, pay double the rent.', fx: { k: 'station' } },
+    { text: 'Your connection is leaving. Go to the next station. If it is owned, pay double the rent.', fx: { k: 'station' } },
+    { text: 'Your meter needs reading. Go to the next utility. If it is owned, throw the dice and pay ten times the total.', fx: { k: 'utility' } },
+    { text: 'Your savings did well this year. Collect £50.', fx: { k: 'gain', n: 50 } },
+    { text: 'A friend in high places. Keep this card to get out of jail free.', fx: { k: 'pass' } },
+    { text: 'You left the oven on. Go back 3 spaces.', fx: { k: 'back', n: 3 } },
+    { text: 'Caught red-handed. Go straight to jail. Do not pass Go or collect £200.', fx: { k: 'jail' } },
+    { text: 'The roofs are leaking. Pay £25 for each house and £100 for each hotel.', fx: { k: 'repairs', house: 25, hotel: 100 } },
+    { text: 'Flashed by a speed camera. Pay £15.', fx: { k: 'pay', n: 15 } },
+    { text: 'A day trip to the seaside. Go to South Station. Collect £200 if you pass Go.', fx: { k: 'goto', to: at('South Station') } },
+    { text: 'You are the new head of the residents\' committee, and lunch is on you. Pay each player £50.', fx: { k: 'toEach', n: 50 } },
+    { text: 'The developer finally pays you back. Collect £150.', fx: { k: 'gain', n: 150 } },
+  ],
+  [
+    { text: 'A lift home from a neighbour. Go to Go and collect £200.', fx: { k: 'goto', to: 0 } },
+    { text: 'The cash machine is feeling generous. Collect £200.', fx: { k: 'gain', n: 200 } },
+    { text: 'New glasses. Pay £50.', fx: { k: 'pay', n: 50 } },
+    { text: 'You sell your old record collection. Collect £50.', fx: { k: 'gain', n: 50 } },
+    { text: 'The judge was your old teacher. Keep this card to get out of jail free.', fx: { k: 'pass' } },
+    { text: 'Too many parking tickets. Go straight to jail. Do not pass Go or collect £200.', fx: { k: 'jail' } },
+    { text: 'The street party made a profit. Collect £100.', fx: { k: 'gain', n: 100 } },
+    { text: 'The tax office owes you, for once. Collect £20.', fx: { k: 'gain', n: 20 } },
+    { text: 'Another year older. Every player gives you £10.', fx: { k: 'fromEach', n: 10 } },
+    { text: 'An old policy pays out. Collect £100.', fx: { k: 'gain', n: 100 } },
+    { text: 'A long stay and a short bill. Pay £100.', fx: { k: 'pay', n: 100 } },
+    { text: 'New uniforms for the children. Pay £50.', fx: { k: 'pay', n: 50 } },
+    { text: 'You gave some good advice. Collect £25.', fx: { k: 'gain', n: 25 } },
+    { text: 'The council is mending the pavements. Pay £40 for each house and £115 for each hotel.', fx: { k: 'repairs', house: 40, hotel: 115 } },
+    { text: 'Third place in the vegetable show. Collect £10.', fx: { k: 'gain', n: 10 } },
+    { text: 'A great-aunt remembered you. Collect £100.', fx: { k: 'gain', n: 100 } },
+  ],
 ];
+export const PASS_CARD = CARDS.map(d => d.findIndex(c => c.fx.k === 'pass'));
