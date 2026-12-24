@@ -124,7 +124,7 @@ export class Board3D implements Stage {
     this.ring.visible = false; if (this.motion === 'full') this.followed = o;
     const trip = jail || this.motion === 'off' ? [to] : how === 'back' ? Array.from({ length: (start - to + N) % N }, (_, k) => (start - k - 1 + N) % N) : Array.from({ length: (to - start + N) % N || N }, (_, k) => (start + k + 1) % N);
     // Long trips hurry a little, so nobody waits half a minute for a lap.
-    const ms = jail ? 1100 : this.look.stepMs * Math.min(1, 14 / trip.length + 0.25);
+    const ms = jail ? 1100 : this.look.stepMs * 1.4 * Math.min(1, 14 / trip.length + 0.25);
     for (const [k, space] of trip.entries()) {
       const end = k === trip.length - 1, a = o.position.clone(), r = o.rotation.y; let goal: { p: Vector3; turn: number };
       if (end) { from.space = to; from.jail = jail; goal = this.spots(to, jail).get(p)!; void this.settle(to, jail, ms, p); if (start !== to || was !== jail) void this.settle(start, was, 300); }

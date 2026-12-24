@@ -17,7 +17,8 @@ const near = (a: number, b: number) => { const d = (b - a) % (PI * 2); return d 
 /** Distance covered at time t when speed rises over the first part `r`, holds, and falls over the last. */
 function cover(t: number, r: number) { const up = (x: number) => r * (x ** 3 - x ** 4 / 2), all = 1 - r; return (t < r ? up(t / r) : t > 1 - r ? all - up((1 - t) / r) : r / 2 + t - r) / all; }
 
-export const time = (n: number) => 520 + 300 * n * Math.max(0.45, Math.min(1, 12 / n));
+/** Milliseconds for a walk of `n` spaces: slow enough to follow and count along, and long ones hurry a little. */
+export const time = (n: number) => 700 + 420 * n * Math.max(0.45, Math.min(1, 12 / n));
 /** For designs whose pieces have no way of their own. */
 export const glide: Gait = g => ({ y: 0.07 * g.free, roll: g.bend * 0.32 * g.speed, pitch: -g.push * 0.08 });
 /** `goal[0]` is where the piece stands now. `turns` are how it stands at both ends. */
