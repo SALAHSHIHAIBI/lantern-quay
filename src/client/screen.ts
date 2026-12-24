@@ -247,7 +247,7 @@ function endLineup() { line?.stop(); line = null; lined = ''; $('lobby').classLi
 /** Once, where the computer asks for less motion: say what that changes and how to change it back. */
 function advise() { if (!inside && less && motion === 'reduced' && !store.get('motion')) $('tip').hidden = false; }
 const own = () => privateLink(view!.code, mode === 'host', mode === 'host' ? saved().key ?? '' : token);
-const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+const cap = (s: string) => s.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
 const LICENCE = { CC0: 'https://creativecommons.org/publicdomain/zero/1.0/', 'CC BY 3.0': 'https://creativecommons.org/licenses/by/3.0/', 'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/' };
 function openMenu() { menuOpen = true; sheet = ''; menu(); focusFirst($('menu')); }
 function closeMenu() { menuOpen = false; $('menu').hidden = true; focusFirst(area()); }

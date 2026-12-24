@@ -10,7 +10,8 @@ export interface Going {
 }
 /** What a piece does on top of travelling: up, a roll to its left, nose down, extra turn, and stretch. */
 export interface Pose { y?: number; roll?: number; pitch?: number; yaw?: number; tall?: number }
-export type Gait = (g: Going) => Pose;
+/** `o` is the piece itself, for those that move their legs. It is told once more, at rest, when it has arrived. */
+export type Gait = (g: Going, o?: Object3D) => Pose;
 
 const soft = (t: number) => t * t * (3 - 2 * t), unit = (t: number) => MathUtils.clamp(t, 0, 1), PI = Math.PI;
 const near = (a: number, b: number) => { const d = (b - a) % (PI * 2); return d > PI ? d - PI * 2 : d < -PI ? d + PI * 2 : d; };
@@ -33,7 +34,7 @@ export function walk(o: Object3D, goal: Vector3[], turns: [number, number], back
   return (t: number): number => {
     const s = unit(go(t)), top = 1 / (1 - ramp), dt = 0.004, sp = (x: number) => (go(unit(x + dt)) - go(unit(x - dt))) / (2 * dt) / top; while (count < n && s >= at[count + 1] - 1e-6) count++;
     const steps = count >= n ? n : count + (s - at[count]) / (at[count + 1] - at[count]), free = soft(unit(t / Math.min(0.3, 0.8 / n))) * soft(unit((1 - t) / Math.min(0.3, 0.8 / n)));
-    line.getPointAt(s, o.position); const p = t >= 1 ? {} : gait({ steps, of: n, speed: unit(sp(t)), push: calm ? 0 : MathUtils.clamp((sp(t + 0.02) - sp(t - 0.02)) * 2.5, -1, 1), bend: calm ? 0 : bend(s) * free, free });
+    line.getPointAt(s, o.position); const now = gait({ steps, of: n, speed: unit(sp(t)), push: calm ? 0 : MathUtils.clamp((sp(t + 0.02) - sp(t - 0.02)) * 2.5, -1, 1), bend: calm ? 0 : bend(s) * free, free }, o), p = t >= 1 ? {} : now;
     // Faces along the line, straightened out over a second when bends are wide, and as it should stand at both ends.
     const way = head(s) + (near(head(s), head(s - look)) + near(head(s), head(s + look))) / 3, a = soft(unit((s * all) / 0.7)), b = soft(unit(((1 - s) * all) / 0.7)), y0 = turns[0] + near(turns[0], way) * a, y1 = turns[1] + near(turns[1], y0) * b;
     o.position.y += Math.max(0, p.y ?? 0); o.rotation.set(p.roll ?? 0, y1 + (p.yaw ?? 0), p.pitch ?? 0); const q = p.tall ?? 0; o.scale.set(1 - q * 0.5, 1 + q, 1 - q * 0.5); return count;

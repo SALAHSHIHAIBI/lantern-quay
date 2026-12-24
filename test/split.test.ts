@@ -19,11 +19,13 @@ const MAY: Record<string, string[]> = {
   client: ['table', 'engine', 'three', '@dimforge/rapier3d-compat', 'qrcode-generator'],
   designs: ['client/contract.ts', 'client/three/parts.ts', 'client/say.ts', 'engine/board.ts', 'three', 'designs/classic/sounds.ts', 'designs/classic/talk.ts'], // Classic is always there, so others may play its recordings
 };
+/** A second look for a design is built on the first one. */
+const LOOKS: Record<string, string> = { 'designs/manchester-blender': 'designs/manchester/' };
 test('each folder uses only what it may', () => {
   const bad: string[] = [];
   for (const [folder, may] of Object.entries(MAY)) for (const f of files(join('src', folder))) for (const i of imports(f)) {
     const to = i.startsWith('.') ? relative('src', resolve(dirname(f), i)).split(sep).join('/') : i, home = folder === 'designs' ? relative('src', f).split(sep).slice(0, 2).join('/') : folder;
-    if (!to.startsWith(home + '/') && !may.some(m => to === m || to.startsWith(m.endsWith(':') ? m : m + '/'))) bad.push(`${f} uses ${to}`);
+    if (!to.startsWith(home + '/') && !(LOOKS[home] && to.startsWith(LOOKS[home])) && !may.some(m => to === m || to.startsWith(m.endsWith(':') ? m : m + '/'))) bad.push(`${f} uses ${to}`);
   }
   assert.deepEqual(bad, []);
 });

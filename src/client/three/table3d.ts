@@ -308,7 +308,13 @@ export class Table3D implements Stage {
     const k = again ? 0.45 : 1;
     const cash = [...this.cash]; this.sync(s, -1); this.cash = cash; this.pile(); const hotel = s.deeds[space].level === HOTEL, mesh = hotel ? this.hotels : this.houses, site = this.look.site(space, hotel ? 'hotel' : s.deeds[space].level - 1), m = new Matrix4(), p = new Vector3(); let slot = -1; this.shot(site.x, site.z, 0.42, 0.74, site.x * 0.02);
     for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, m); p.setFromMatrixPosition(m); if (Math.hypot(p.x - site.x, p.z - site.z) < 0.001) slot = i; } if (slot < 0) return; const q = new Quaternion().setFromAxisAngle(UP, site.turn), size = new Vector3();
-    const set = (y: number, sq: number) => { m.compose(new Vector3(site.x, site.y + y, site.z), q, size.set(1 - sq * 0.6, 1 + sq, 1 - sq * 0.6)); mesh.setMatrixAt(slot, m); mesh.instanceMatrix.needsUpdate = true; }; set(4, 0); await this.run(350 * k); let hit = false;
+    const set = (y: number, sq: number) => { m.compose(new Vector3(site.x, site.y + y, site.z), q, size.set(1 - sq * 0.6, 1 + sq, 1 - sq * 0.6)); mesh.setMatrixAt(slot, m); mesh.instanceMatrix.needsUpdate = true; }; const rise = this.motion === 'full' && !again ? this.look.rise?.(hotel) : null;
+    if (rise) {
+      m.makeScale(0, 0, 0); mesh.setMatrixAt(slot, m); mesh.instanceMatrix.needsUpdate = true; const g = new Group(), parts = rise.parts.map(x => { const o = new Mesh(x.geometry, rise.material); o.castShadow = o.receiveShadow = true; o.visible = false; g.add(o); return { ...x, o, down: false }; }); g.position.set(site.x, site.y, site.z); g.rotation.y = site.turn; this.scene.add(g); await this.run(350);
+      await this.run(rise.ms, t => { for (const x of parts) { const f = (t - x.at) / (x.land - x.at); x.o.visible = f > 0; const far = f < 1 ? (1 - Math.max(0, f)) ** 2 : 0, after = f - 1, sq = f < 1 ? 0 : -0.13 * Math.cos(after * 9) * Math.exp(-after * 6); x.o.position.set(x.from[0] * far, x.from[1] * far, x.from[2] * far); x.o.scale.set(1 - sq * 0.35, 1 + sq, 1 - sq * 0.35); if (f >= 1 && !x.down) { x.down = true; this.snd('hit', 0.45); } } });
+      this.scene.remove(g); set(0, 0); this.touch(); return;
+    }
+    set(4, 0); await this.run(350 * k); let hit = false;
     await this.run(900 * k, t => { const f = t / 0.5; if (f >= 1 && !hit) { hit = true; this.snd('hit', 0.9); } set(f < 1 ? 4 * (1 - f * f) : 0, f < 1 ? 0.1 : -0.32 * Math.cos((f - 1) * 11) * Math.exp(-(f - 1) * 5)); }); set(0, 0);
   }
   highlight(space: number | null) { this.glow.visible = space !== null; if (space !== null) { const a = this.look.area(space); this.glow.position.set(a.x, a.y + 0.016, a.z); this.glow.rotation.y = a.turn; this.glow.scale.set(a.w, 1, a.d); } this.touch(); }

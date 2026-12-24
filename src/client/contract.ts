@@ -100,6 +100,8 @@ export type MakeLook = (words: Words) => Look | Promise<Look>;
 /** What scene.ts exports. A design with `solid` can also be shown as a solid table. */
 export interface SceneModule { default: MakeLook; solid?: (words: Words) => Promise<SolidLook>; /** Without it, choosing a piece shows flat pictures and there is no line-up. */ cast?: (words: Words) => Promise<CastLook>; }
 
+export type { Gait, Going } from './three/walk.ts';
+export interface Rise { material: Material; ms: number; parts: { geometry: BufferGeometry; from: [number, number, number]; at: number; land: number }[] }
 export interface Box { x: number; y: number; z: number; w: number; h: number; d: number }
 /** What the solid table needs on top of the flat one. */
 /** The pieces up close, for choosing one and for the line-up of everyone who has joined. */
@@ -114,6 +116,7 @@ export interface SolidLook extends Look {
   /** What the everyday view must show, usually only the board, so that it can be read. `corners` is the whole table, for when things go from one place to another. */ frame?: [number, number, number][];
   /** A middle that is never still: called about 30 times a second with the time that has passed, while animations are on. */ alive?(seconds: number): void;
   /** How a piece moves along in its own way. Without it, pieces glide. */ gait?(token: number): Gait;
+  /** How a building goes up: its parts in one material, each with where it comes from and when it starts and lands (0 to 1). Without it, buildings drop from above. */ rise?(hotel: boolean): Rise | null;
   /** Where a player's money and deeds lie, or the bank's (-1), for a table of `n`. `w` is how much room there is. */
   seat(i: number, n: number): Place;
   plaque(name: string, color: string, ink: string, back: boolean): Mesh;
