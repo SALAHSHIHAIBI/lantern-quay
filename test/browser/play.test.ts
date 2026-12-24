@@ -5,7 +5,7 @@ import { after, before, test } from 'node:test';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { late, open } from './table.ts';
 
-const version = JSON.parse(readFileSync('package.json', 'utf8')).version, designs = ['classic', 'manchester', 'pond'];
+const version = JSON.parse(readFileSync('package.json', 'utf8')).version, designs = ['classic', 'manchester', 'manchester-blender', 'pond'];
 let b: Browser, t: Awaited<ReturnType<typeof open>>; const errors: string[] = [];
 const watch = (p: Page) => { p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); }); return p; };
 type Game = { state(): any; info(): any; idle(): boolean; board(): any };
@@ -29,7 +29,7 @@ for (const design of designs) {
     assert.deepEqual(errors, []); await tv.close(); await c.close();
   });
   test(`${design}: a crowded late game is cheap to draw, and fits small windows`, async () => {
-    errors.length = 0; const code = { classic: 'LTCX', manchester: 'LTMX', pond: 'LTPX' }[design]!, g = await t.setUp(code, design, Array.from({ length: 8 }, (_, i) => ({ kind: i ? 'bot' : 'screen' })), s => { late(s); s.phase = { k: 'manage' }; });
+    errors.length = 0; const code = { classic: 'LTCX', manchester: 'LTMX', 'manchester-blender': 'LTMB', pond: 'LTPX' }[design]!, g = await t.setUp(code, design, Array.from({ length: 8 }, (_, i) => ({ kind: i ? 'bot' : 'screen' })), s => { late(s); s.phase = { k: 'manage' }; });
     for (const [w, h] of [[1920, 1080], [1280, 720], [820, 1180]]) {
       const p = watch(await b.newPage({ viewport: { width: w, height: h } })); await p.addInitScript(x => localStorage.setItem('di-table', x), g.screen); await p.goto(t.url); await p.waitForSelector('#local [data-id=end]'); await p.waitForFunction(() => (window as any).game.idle() && (window as any).game.info()?.calls > 0);
       const i = await peek(p, x => x.info()); assert.ok(i.calls < (design === 'pond' ? 100 : 170), `${i.calls} draw calls`);

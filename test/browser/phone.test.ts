@@ -45,8 +45,8 @@ test('a finger moves the board, two zoom, and a press on a space shows its deed'
   await board().click('#whole'); await p.waitForTimeout(1500); const at = await board().evaluate(() => { const bd = (window as any).game.board(), a = bd.look.area(39), v = bd.dice[0].position.clone().set(a.x, a.y, a.z).project(bd.camera); return [((v.x + 1) / 2) * innerWidth, ((1 - v.y) / 2) * innerHeight]; });
   await p.touchscreen.tap(at[0], at[1]); await until('the deed', async () => board().locator('#info .deed').isVisible(), 3000); await p.screenshot({ path: 'test-results/phone-deed.png' }); await board().click('#info .deed'); await until('it goes away', async () => !(await board().locator('#info .deed').count()), 3000); await c.close();
 });
-test('Manchester moves on a phone while the board is open, and rests while it is put away', async () => {
-  const { p, c, board } = await phone('PHNR', 390, 750, 4, 'manchester'); await p.click('[data-id=tab-board]'); await idle(board); await p.waitForTimeout(1500); await p.screenshot({ path: 'test-results/phone-manchester.png' });
+for (const [design, code] of [['manchester', 'PHNR'], ['manchester-blender', 'PHNZ']]) test(`${design} moves on a phone while the board is open, and rests while it is put away`, async () => {
+  const { p, c, board } = await phone(code, 390, 750, 4, design); await p.click('[data-id=tab-board]'); await idle(board); await p.waitForTimeout(1500); await p.screenshot({ path: `test-results/phone-${design}.png` });
   const f = board(), drawn = async () => { const n = 'window.game.board().gl.info.render.frame', a = await f.evaluate(n) as number; await p.waitForTimeout(1000); return (await f.evaluate(n) as number) - a; }; assert.ok(await drawn() > 5, 'it moves');
   await p.click('[data-id=tab-play]'); await p.waitForTimeout(1000); assert.equal(await drawn(), 0, 'nothing is drawn where nobody looks'); await p.click('[data-id=tab-board]'); await p.waitForTimeout(500); assert.ok(await drawn() > 5, 'and it goes on'); await c.close();
 });
