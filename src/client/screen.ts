@@ -246,7 +246,7 @@ function endLineup() { line?.stop(); line = null; lined = ''; $('lobby').classLi
 function advise() { if (!inside && less && motion === 'reduced' && !store.get('motion')) $('tip').hidden = false; }
 const own = () => privateLink(view!.code, mode === 'host', mode === 'host' ? saved().key ?? '' : token);
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
-const LICENCE = { CC0: 'https://creativecommons.org/publicdomain/zero/1.0/', 'CC BY 2.0': 'https://creativecommons.org/licenses/by/2.0/', 'CC BY 3.0': 'https://creativecommons.org/licenses/by/3.0/', 'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/' };
+const LICENCE = { CC0: 'https://creativecommons.org/publicdomain/zero/1.0/', 'CC BY 2.0 FR': 'https://creativecommons.org/licenses/by/2.0/fr/', 'CC BY 3.0': 'https://creativecommons.org/licenses/by/3.0/', 'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/', 'CC BY-NC 4.0': 'https://creativecommons.org/licenses/by-nc/4.0/' };
 function openMenu() { menuOpen = true; sheet = ''; menu(); focusFirst($('menu')); }
 function closeMenu() { menuOpen = false; $('menu').hidden = true; focusFirst(area()); }
 function menu() {

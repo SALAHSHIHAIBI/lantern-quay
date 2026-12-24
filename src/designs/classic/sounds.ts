@@ -34,12 +34,12 @@ const sounds: Sounds = {
   music: [
     { name: 'Lo-fi', file: lofi, about: 'Slow and easy', by: 'Kevin MacLeod, “Study and Relax”', from: 'https://freepd.com', licence: 'CC0' },
     { name: 'Heist', file: heist, about: 'Crime jazz', by: 'Bryan Teoh, “Patron Saint of Heists”', from: 'https://freepd.com', licence: 'CC0' },
-    { name: 'Sans Souci', file: souci, about: 'Live gypsy-jazz guitar', by: 'Reynold Philipsek', from: `${FMA}Reynold_Philipsek/Reynold_Philipsek_Live_at_Barbes_on_Rob_Weisbergs_Show_5172008/Sans_Souci`, licence: 'CC BY 4.0' },
-    { name: 'Planta Baja', file: planta, about: 'Small tango band', by: 'Tres Tristes Tangos', from: FMA, licence: 'CC BY 4.0' },
-    { name: 'Blues for Oliver', file: oliver, about: 'Jazz blues', by: 'Benny Golbin', from: FMA, licence: 'CC BY 4.0' },
-    { name: 'Strange Italian Song', file: strange, about: 'Retro party band', by: 'Juanitos', from: `${FMA}Juanitos/Exotica/juanitos_-_10_-_strange_italian_song`, licence: 'CC BY 2.0' },
+    { name: 'Sans Souci', file: souci, about: 'Live gypsy-jazz guitar', by: 'Reynold Philipsek', from: `${FMA}Reynold_Philipsek/Reynold_Philipsek_Live_at_Barbes_on_Rob_Weisbergs_Show_5172008/Sans_Souci`, licence: 'CC BY-NC 4.0' },
+    { name: 'Planta Baja', file: planta, about: 'Small tango band', by: 'Tres Tristes Tangos', from: `${FMA}Tres_Tristes_Tangos/single/Planta_Baja/`, licence: 'CC BY-NC 4.0' },
+    { name: 'Blues for Oliver', file: oliver, about: 'Jazz blues', by: 'Benny Golbin', from: `${FMA}Benny_Golbin/single/Blues_for_Oliver/`, licence: 'CC BY-NC 4.0' },
+    { name: 'Strange Italian Song', file: strange, about: 'Retro party band', by: 'Juanitos', from: `${FMA}Juanitos/Exotica/juanitos_-_10_-_strange_italian_song`, licence: 'CC BY 2.0 FR' },
     { name: 'Private Eye', file: eye, about: 'Detective funk', by: 'Kevin MacLeod', from: `${FMA}Kevin_MacLeod/Funk_Sampler/Private_Eye`, licence: 'CC BY 3.0' },
-    { name: 'Reverse Countdown', file: countdown, about: 'Spy groove', by: 'Cosmic Analog Ensemble', from: `${FMA}Cosmic_Analog_Ensemble/Deltas_of_Matacumbo/Cosmic_Analog_Ensemble_-_-Deltas_Of_Matacumbo-_-_09_Reverse_Countdown`, licence: 'CC BY 4.0' },
+    { name: 'Reverse Countdown', file: countdown, about: 'Spy groove', by: 'Cosmic Analog Ensemble', from: 'https://hisstology.bandcamp.com/album/deltas-of-matacumbo-2', licence: 'CC BY 4.0' },
   ],
   effects: {
     shake: { files: [shake1, shake2, shake3] },

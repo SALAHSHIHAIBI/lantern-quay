@@ -52,7 +52,7 @@ export interface Sounds {
   talk?: Talk;
 }
 /** `by` and `from` are shown as a credit, with the licence, which some of them require. */
-export interface Song { name: string; file: string; about: string; by: string; from: string; licence: 'CC0' | 'CC BY 2.0' | 'CC BY 3.0' | 'CC BY 4.0' }
+export interface Song { name: string; file: string; about: string; by: string; from: string; licence: 'CC0' | 'CC BY 2.0 FR' | 'CC BY 3.0' | 'CC BY 4.0' | 'CC BY-NC 4.0' }
 /** What commentators speak about. `third` is rent on the same street for the third time, `back` is rent on a street somebody traded away, and `quiet` is for when nothing has been said for a while. */
 export const MOMENTS = ['start', 'jail', 'free', 'stay', 'set', 'rent', 'third', 'back', 'hotel', 'house', 'buy', 'auction', 'bargain', 'trade', 'refused', 'mortgage', 'tax', 'debt', 'broke', 'rich', 'quiet', 'out', 'over'] as const;
 export type Moment = (typeof MOMENTS)[number];
