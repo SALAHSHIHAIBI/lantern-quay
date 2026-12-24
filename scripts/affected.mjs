@@ -10,7 +10,7 @@ const PARTS = [
   [/^src\/client\/(sound|story)\.ts$/, 'sound'],
   [/^src\/client\/panel\.ts$/, 'bid phone play'],
   [/^src\/client\/phone\.(ts|css|html)$/, 'phone bid cast throw'],
-  [/^src\/designs\/[^/]+\/(talk\/|audio\/|talk\.ts$|sounds\.ts$)/, 'sound'],
+  [/^src\/designs\/[^/]+\/(talk\/|audio\/|(talk|adults)\.ts$|sounds\.ts$)/, 'sound'],
   [/^src\/designs\/[^/]+\/cast\.ts$/, 'cast'],
   [/^src\/designs\/[^/]+\/words\.ts$/, 'play'],
   [/^src\/designs\/[^/]+\//, 'play show cast'],

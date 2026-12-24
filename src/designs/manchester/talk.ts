@@ -1,13 +1,14 @@
 // What the two commentators say in Manchester. F is Mr Finch and D is Don Ricco.
 // What they say to anybody comes from Classic, with Classic's recordings. The lines about these pieces and about mills are Manchester's own, and are recorded in talk/.
-import type { Talk } from '../../client/contract.ts';
+import type { Line, Talk } from '../../client/contract.ts';
 import classic from '../classic/talk.ts';
 
 const F = (text: string) => ({ who: 0, text }), D = (text: string) => ({ who: 1, text });
 /** The same lines, played from Classic's folder. */
 const borrow = <T>(x: T): T => (Array.isArray(x) ? x.map(borrow) : x && typeof x === 'object' ? { ...Object.fromEntries(Object.entries(x).map(([k, v]) => [k, borrow(v)])), ...('text' in x && { folder: 'classic' }) } : x) as T;
 /** What they say about a Car or a Teapot does not fit here, and neither do the hotels, because here they are mills. */
-const { own: _, any, ...rest } = classic;
+const fits = (list?: Line[][]) => list?.filter(x => !x.some(l => /houses|Sheets/.test(l.text)));
+const { own: _, any, adults, ...rest } = classic;
 const talk: Talk = {
   ...borrow(rest),
   any: {
@@ -17,6 +18,7 @@ const talk: Talk = {
       [D('A mill! Big chimney, small windows, terrible prices. I love it.')],
     ],
   },
+  adults: borrow({ ...adults!, any: { ...adults!.any, rent: fits(adults!.any.rent), hotel: fits(adults!.any.hotel) } }),
   own: [
     { // Bee
       call: D('I am talking to the Bee.'),

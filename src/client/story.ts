@@ -1,13 +1,13 @@
 // Follows the game the way a commentator does: remembers who paid where and who sold what, and picks the moments worth a word. It knows no words itself.
 import { BOARD, GROUPS, HOTEL, groupSpaces } from '../engine/board.ts';
 import type { Event, Side, State } from '../engine/types.ts';
-import type { Line, Moment, Talk } from './contract.ts';
+import { clip, type Line, type Moment, type Nudges, type Talk } from './contract.ts';
 
 /** Something to talk about. `p` is the player it is about. */
 export interface Cue { when: Moment; p: number }
 /** Seconds of silence a moment needs before it. 0 is always said, and only those in `LAST` cut off a line that is being spoken. */
 const PAUSE: Record<Moment, number> = {
-  start: 0, over: 0, out: 0, jail: 0, set: 0, back: 0, hotel: 4, rent: 4, third: 6, debt: 6, auction: 8, trade: 4, bargain: 8, broke: 12, rich: 12, free: 10, refused: 14, mortgage: 18, house: 14, tax: 18, stay: 18, buy: 22, quiet: 35,
+  start: 0, over: 0, out: 0, jail: 0, set: 0, back: 0, hotel: 6, rent: 6, third: 9, debt: 9, auction: 12, trade: 6, bargain: 12, broke: 18, rich: 18, free: 15, refused: 20, mortgage: 25, house: 20, tax: 25, stay: 25, buy: 30, quiet: 50,
 };
 const LAST: Moment[] = ['start', 'out', 'over'];
 
@@ -58,29 +58,46 @@ export class Story {
   private fresh(s: State, p: number): Cue | null { const f = this.full(s).find(x => x.o === p && !this.sets!.has(x.i)); if (!f) return null; this.sets!.add(f.i); return { when: 'set', p }; }
 }
 
-/** A line may come back after this many seconds. */
-const AGAIN = 1200;
-/** Chooses the words, and decides when to keep quiet. */
+/** What was heard, and when, so that the next game does not start with the same jokes. A browser keeps it as text. */
+export interface Memory { get(): string; set(v: string): void }
+/** Chooses the words, and decides when to keep quiet. No exchange comes twice in a game. The next game starts with what has not been heard yet, then with what was heard longest ago. */
 export class Chooser {
-  private used = new Map<Line[], number>(); private talk: Talk; private free = -99;
-  constructor(talk: Talk) { this.talk = talk; }
+  private talk: Talk; private free = -99; private before: Moment | null = null; private rude: () => boolean; private memory: Memory; private chance: () => number;
+  /** How many exchanges were ever heard, how many of them before this game, and the number each one had. */
+  private heard: { n: number; from: number; at: Record<string, number> } = { n: 0, from: 0, at: {} };
+  /** `rude` says whether the lines for adults are wanted now. */
+  constructor(talk: Talk, memory: Memory = { get: () => '', set() {} }, rude = () => false, chance = Math.random) {
+    this.talk = talk; this.memory = memory; this.rude = rude; this.chance = chance;
+    try { const h = JSON.parse(memory.get()); if (h.n >= 0 && h.from >= 0 && h.at) this.heard = h; } catch { /* nothing heard yet */ }
+  }
+  get canSwear() { return !!this.talk.adults; }
+  /** A new game: everything may be said again. */
+  begin() { this.heard.from = this.heard.n; this.before = null; this.save(); }
   /** The last word was spoken at this time, in seconds. */
   done(at: number) { this.free = at; }
   /** `speaking` says that a line is being spoken now. `token` is the piece the moment is about. */
   pick(when: Moment, token: number, now: number, speaking: boolean): Line[] | null {
-    if (speaking ? !LAST.includes(when) : now - this.free < PAUSE[when]) return null;
+    const last = LAST.includes(when); if (!last && (speaking || when === this.before || now - this.free < PAUSE[when])) return null;
     // Lines about the piece come first. Better silence than a joke everyone has just heard.
-    const fresh = (list?: Line[][]) => (list ?? []).filter(x => now - (this.used.get(x) ?? -AGAIN) >= AGAIN), own = fresh(this.talk.own?.[token]?.[when]), from = own.length ? own : fresh(this.talk.any[when]), it = from[Math.floor(Math.random() * from.length)];
-    if (!it) return null; this.used.set(it, now); return it;
+    const { adults, any, own } = this.talk, list = this.rude() && adults ? this.fresh(adults.any[when]) : [own?.[token]?.[when], any[when]].map(x => this.fresh(x)).find(x => x.length) ?? [];
+    // An old joke is left out now and then, and more often when a moment has only a few.
+    const it = this.next(list); if (!it || !last && this.at(it) && this.chance() < 1 / (list.length + 1)) return null;
+    this.before = when; return this.say(it);
   }
-  /** Reminder `n` for whoever keeps the others waiting, counted from 0. Every second one says who is meant. */
-  nudge(what: 'roll' | 'end', token: number, n: number, now: number): Line[] | null {
-    const t = this.talk.nudge; if (!t) return null; const steps = [...t[what], ...t.late], list = steps[Math.min(n, steps.length - 1)], call = this.talk.own?.[token]?.call, last = (x: Line[]) => this.used.get(x) ?? -Infinity;
-    // The one that was heard longest ago, so that a slow table does not hear the same one twice running.
-    const oldest = Math.min(...list.map(last)), from = list.filter(x => last(x) === oldest), it = from[Math.floor(Math.random() * from.length)];
-    this.used.set(it, now); return n % 2 === 0 && call ? [call, ...it] : it;
+  /** Reminder `n` for whoever keeps the others waiting, counted from 0. Every second one says who is meant. These may come back when all of them were heard, because the table is still waiting. */
+  nudge(what: 'roll' | 'end', token: number, n: number): Line[] | null {
+    const t = this.talk.nudge; if (!t) return null; const step = (x: Nudges) => { const all = [...x[what], ...x.late]; return all[Math.min(n, all.length - 1)]; }, a = this.rude() && this.talk.adults?.nudge, clean = step(t);
+    const it = this.next([...(a ? [step(a), a[what].flat()] : []), clean].map(x => this.fresh(x)).find(x => x.length) ?? []) ?? clean.reduce((x, y) => (this.at(y) < this.at(x) ? y : x)), call = this.talk.own?.[token]?.call;
+    this.say(it); return n % 2 === 0 && call ? [call, ...it] : it;
   }
+  private at(x: Line[]) { return this.heard.at[key(x)] ?? 0; }
+  private fresh(list?: Line[][]) { return (list ?? []).filter(x => this.at(x) <= this.heard.from); }
+  /** One that was never heard, or else the one heard longest ago. */
+  private next(list: Line[][]): Line[] | undefined { const oldest = Math.min(...list.map(x => this.at(x))), from = list.filter(x => this.at(x) === oldest); return from[Math.floor(this.chance() * from.length)]; }
+  private say(x: Line[]) { this.heard.at[key(x)] = ++this.heard.n; this.save(); return x; }
+  private save() { this.memory.set(JSON.stringify(this.heard)); }
 }
+const key = (x: Line[]) => clip(x[x.length - 1]).slice(0, -4);
 
 /** Seconds of waiting before each reminder. After the last one there is silence: nobody is coming. */
 export const GAPS = [15, 15, 20, 30, 45, 60, 60];

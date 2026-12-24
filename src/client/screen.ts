@@ -22,7 +22,7 @@ declare const VERSION: string;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 let view: View | null = null, words: Words, board: Stage | null = null, invite = '', busy = false, menuOpen = false, pieces = '', recent: RecentGame[] = [], cash: number[] = [], looking: number | null = null, designs = ['classic'], noteTimer = 0;
 /** Opened the table here, joined it from here, or only watching. */
-let mode: 'host' | 'guest' | 'watch' | '' = '', table = '', token = '', name = store.get('name'), knocks: { id: number; name: string; seat: number }[] = [], pass = '', sheet: '' | 'share' | 'invite' | 'private' | 'settings' | 'music' | 'game' = '';
+let mode: 'host' | 'guest' | 'watch' | '' = '', table = '', token = '', name = store.get('name'), knocks: { id: number; name: string; seat: number }[] = [], pass = '', sheet: '' | 'share' | 'invite' | 'private' | 'settings' | 'music' | 'adults' | 'game' = '';
 /** This page is the board inside a phone's page: only the board, who has what, and what is happening. */
 const inside = self !== top; let asleep = false, laid = false;
 const queue: View[] = [];
@@ -55,7 +55,7 @@ const born = Date.now();
 function reload() { const again = () => { if (!document.hidden) location.reload(); }; document.addEventListener('visibilitychange', again); setTimeout(again, Math.max(500, 5000 - (Date.now() - born))); }
 async function design(id: string) {
   if (words?.id === id && board && shown === `${id}${flat}`) return;
-  words = await loadWords(id); document.title = words.title; { const s = await loadSounds(id); useSounds(words, s); chooser = s.talk && !inside ? new Chooser(s.talk) : null; } local.w = words; board?.stop(); board = null; pieces = ''; shown = `${id}${flat}`; $('whole').hidden = true;
+  words = await loadWords(id); document.title = words.title; { const s = await loadSounds(id); useSounds(words, s); chooser = s.talk && !inside ? new Chooser(s.talk, { get: () => store.get('heard'), set: x => store.set('heard', x) }, () => sound.adults) : null; } local.w = words; board?.stop(); board = null; pieces = ''; shown = `${id}${flat}`; $('whole').hidden = true;
   const old = $('board'), el = old.cloneNode() as HTMLCanvasElement; old.replaceWith(el);
   // The dice on the board can be picked up and thrown as well. Then it is not a turn of the table, or a press on a space.
   let grabbed = false; el.addEventListener('pointerdown', e => { grabbed = !e.button && !busy && !menuOpen && local.rolls && !!board?.onDice(e.clientX, e.clientY); if (grabbed) { e.stopImmediatePropagation(); local.hand.start(e); } });
@@ -95,8 +95,9 @@ async function showTrade(v: View, t: Extract<Phase, { k: 'trade' }>) {
 /** Computer players have opinions: one remark a turn at most, only about things that matter to them, and the game never waits for it. Every screen picks the same one. */
 function remark(v: View, p: number, k: RemarkKey) { const list = words.remarks?.[k]; if (said || !list?.length || p < 0 || v.seats[p].kind !== 'bot' || skipping || hurry) return; said = true; board?.speak(p, list[(v.moves + p) % list.length]); }
 // The commentators. The game never waits for them, and they only talk where their volume is up: at first, that is the screen that opened the table.
-let story = new Story(), chooser: Chooser | null = null;
+let story = new Story(), chooser: Chooser | null = null, round = 0;
 function comment(cue: Cue | null, piece: number) {
+  if (cue?.when === 'start') chooser?.begin();
   if (!cue || !chooser || skipping || hurry || !voices.on) return; const lines = chooser.pick(cue.when, piece, voices.now, voices.busy); if (lines) void tell(lines);
 }
 async function tell(lines: Line[]) { const ch = chooser!, at = await speak(lines.map(l => designFile(l.folder ?? words.id, `talk/${clip(l)}`))); if (at !== null) ch.done(at); }
@@ -107,7 +108,7 @@ function remind() {
   const v = view, s = v?.game, k = s?.phase.k, what = k === 'roll' ? 'roll' : k === 'manage' ? 'end' : null, p = s ? actor(s) : -1, seat = v?.seats[p];
   const idle = !v || !what || !seat || seat.kind === 'bot' || seat.auto || !seat.online || v.room.paused || busy || queue.length || document.hidden, n = patience.due(idle ? '' : `${v.moves}/${what}/${p}`, voices.now);
   if (menuOpen || voices.busy || !voices.on) { patience.touch(voices.now); return; }
-  const lines = n >= 0 && chooser ? chooser.nudge(what!, seat!.token, n, voices.now) : null; if (lines) { nagging = true; void tell(lines).finally(() => { nagging = false; }); }
+  const lines = n >= 0 && chooser ? chooser.nudge(what!, seat!.token, n) : null; if (lines) { nagging = true; void tell(lines).finally(() => { nagging = false; }); }
 }
 setInterval(remind, 500); for (const e of ['pointerdown', 'keydown']) addEventListener(e, stir, true);
 /** Straight to the next turn. Only on this screen: others see everything in their own time. */
@@ -118,6 +119,7 @@ function keepUp(v: View) { const behind = queue.filter(q => q.events.length).len
 async function showEvent(e: Event, v: View, before: View | null, row: number) {
   const s = v.game!, who = names(v), b = board, text = describe(words, e, who, s); if (e.e === 'turn') { said = false; built = 0; if (skipping) skip(false); } keepUp(v);
   if (e.e !== 'card') headline(text); if (!['turn', 'dice', 'bid', 'pass', 'between'].includes(e.e)) feed(text);
+  if (s.round < round) story = new Story(); round = s.round; // the same players started again
   if (chooser) { const deal = before?.game?.phase, cue = story.see(e, s, deal?.k === 'trade' ? deal : null); comment(cue, v.seats[cue?.p ?? -1]?.token ?? -1); }
   switch (e.e) {
     case 'turn': mark(e.p); play('turn'); void b?.focus(e.p); await wait(1200); return;
@@ -252,7 +254,7 @@ function closeMenu() { menuOpen = false; $('menu').hidden = true; focusFirst(are
 function menu() {
   const v = view, g = v?.game, over = g?.phase.k === 'over', el = $('menu'); if (!v) return; el.hidden = false;
   const last = over && g ? `<h2>${esc(say(words, 'e-over', { p: names(v)[(g.phase as { winner: number }).winner] }))}</h2>` : '<h2>Menu</h2>';
-  if (sheet && !['settings', 'music', 'game'].includes(sheet)) {
+  if (sheet && !['settings', 'music', 'adults', 'game'].includes(sheet)) {
     el.innerHTML = `<div>${sheet === 'share' ? `${shareCard(pass)}<button data-m="private">Show a private link to keep</button>` : sheet === 'invite' ? linkCard('Invite friends', invite, `Friends scan this, or open the link. They are in straight away. The code is <b>${esc(v.code)}</b>.`, 'data-m="copy"') : linkCard('Your private link', own(), 'It always brings you back to your place, on any device. Keep it to yourself: whoever has it can play as you.', 'data-m="copyown"')}<button data-m="close" class="main">Done</button></div>`; return;
   }
   const seats = g && !over ? v.seats.flatMap((s, i) => (s.kind === 'bot' || g.players[i].out || !(v.host || i === v.you) ? [] : [`<button ${c({ c: 'auto', seat: i, on: !s.auto })}>${s.auto ? `Give control back to ${esc(nameOf(words, s))}` : `Let the computer play for ${esc(nameOf(words, s))}`}</button><button class="warn" data-twice="${esc(say(words, 'h-quit', { p: nameOf(words, s) }))}" ${c({ c: 'surrender', seat: i })}>Surrender for ${esc(nameOf(words, s))}</button>`])).join('') : '', plays = mode !== 'watch';
@@ -261,12 +263,13 @@ function menu() {
   if (sheet === 'settings') {
     const row = (m: string, name: string, now: string, more = '') => `<button data-m="${m}" ${more} class="set"><span>${name}</span><b>${now}</b></button>`;
     const part: Record<Part, string> = { music: 'Music', effects: 'Sound effects', voices: 'Commentators' };
-    el.innerHTML = `<div><h2>Settings</h2>${row('mute', 'Sound', sound.on ? 'On' : 'Off')}${PARTS.filter(sound.has).map(p => row('vol', part[p], cap(sound.level(p)), `data-p="${p}" ${sound.on ? '' : 'disabled'}`) + (p === 'music' && sound.songs.length > 1 ? row('music', 'Song', sound.song?.name ?? 'All in turn') : '')).join('')}${hasSolid ? row('look', 'View', flat ? '2D' : '3D') : ''}${row('motion', 'Animations', cap(motion))}${row('full', 'Full screen', document.fullscreenElement ? 'On' : 'Off')}${v.host ? `<h3>For everyone</h3>${row('pace', 'Pace', cap(v.room.pace ?? 'relaxed'))}${row('trades', 'Agreed trades', v.room.trades === 'side' ? 'At the side' : 'Pause to show')}` : ''}${back}</div>`; return;
+    el.innerHTML = `<div><h2>Settings</h2>${row('mute', 'Sound', sound.on ? 'On' : 'Off')}${PARTS.filter(sound.has).map(p => row('vol', part[p], cap(sound.level(p)), `data-p="${p}" ${sound.on ? '' : 'disabled'}`) + (p === 'music' && sound.songs.length > 1 ? row('music', 'Song', sound.song?.name ?? 'All in turn') : p === 'voices' && sound.level(p) !== 'off' && chooser?.canSwear ? row('adults', 'Adults only', sound.adults ? 'On' : 'Off') : '')).join('')}${hasSolid ? row('look', 'View', flat ? '2D' : '3D') : ''}${row('motion', 'Animations', cap(motion))}${row('full', 'Full screen', document.fullscreenElement ? 'On' : 'Off')}${v.host ? `<h3>For everyone</h3>${row('pace', 'Pace', cap(v.room.pace ?? 'relaxed'))}${row('trades', 'Agreed trades', v.room.trades === 'side' ? 'At the side' : 'Pause to show')}` : ''}${back}</div>`; return;
   }
   if (sheet === 'music') {
     const now = sound.song, one = (name: string, label: string, about: string, on: boolean) => `<button data-m="song" data-song="${esc(name)}" aria-pressed="${on}" class="set"><span>${esc(label)}</span><small>${esc(about)}</small></button>`, away = (to: string, text: string) => `<a href="${esc(to)}" target="_blank" rel="noopener">${esc(text)}</a>`;
     el.innerHTML = `<div><h2>Song</h2>${one('', 'All in turn', 'One after another', !now)}${sound.songs.map(s => one(s.name, s.name, s.about, s === now)).join('')}${back}<h3>Credits</h3><small class="credits">${sound.songs.map(s => `${away(s.from, s.name)} by ${esc(s.by)}, ${away(LICENCE[s.licence], s.licence)}`).join('<br>')}<br>Some are shortened, and their loudness is evened out.</small></div>`; return;
   }
+  if (sheet === 'adults') { el.innerHTML = '<div><h2>Adults only</h2><p>The commentators will swear and make sexual jokes, out loud, on this screen. Turn it on only when everyone in the room is an adult.</p><button data-m="swear" class="warn">Turn it on</button><button data-m="back" class="main">Keep it clean</button></div>'; return; }
   if (sheet === 'game') { el.innerHTML = `<div><h2>Players and game</h2>${seats}${host ? '<h3>For everyone</h3><button data-m="restart">Restart with the same players</button><button class="warn" data-m="end">Stop this game</button><small>A stopped game can be picked up again for a day.</small>' : ''}${back}</div>`; return; }
   el.innerHTML = `<div>${last}${over && v.host ? `<button class="main" ${c({ c: 'restart' })}>Play again</button><button ${c({ c: 'lobby' })}>Change players</button>` : ''}<button data-m="close" class="${over && v.host ? '' : 'main'}">${over ? 'Look at the board' : g ? 'Keep playing' : 'Close'}</button>${host && mode === 'host' && !v.room.paused ? `<button ${c({ c: 'pause' })}>Pause the game</button>` : ''}<button data-m="invite">Invite friends</button>${plays ? '<button data-m="share">Use another device too</button>' : ''}<button data-m="settings">Settings</button>${seats || host ? '<button data-m="game">Players and game</button>' : ''}<button data-m="leave">Go to the start page</button><p>Table <b>${esc(v.code)}</b>, version ${VERSION}</p></div>`;
 }
@@ -321,8 +324,9 @@ document.addEventListener('click', e => {
   else if (m === 'share') link.send({ m: 'share', secret: mode === 'host' ? saved().key ?? '' : token, name });
   else if (m === 'leave') { store.set('table', ''); go('/'); }
   else if (m === 'song') { sound.choose(b.dataset.song || null); menu(); $('menu').querySelector<HTMLElement>('[aria-pressed=true]')?.focus(); }
-  else if (m === 'back') { sheet = sheet === 'music' ? 'settings' : ''; menu(); focusFirst($('menu')); }
-  else if (m === 'private' || m === 'invite' || m === 'settings' || m === 'music' || m === 'game') { sheet = m; menu(); focusFirst($('menu')); }
+  else if (m === 'back') { sheet = sheet === 'music' || sheet === 'adults' ? 'settings' : ''; menu(); focusFirst($('menu')); }
+  else if (m === 'adults' && sound.adults || m === 'swear') { sound.adults = m === 'swear'; sheet = 'settings'; menu(); $('menu').querySelector<HTMLElement>('[data-m=adults]')?.focus(); }
+  else if (m === 'private' || m === 'invite' || m === 'settings' || m === 'music' || m === 'adults' || m === 'game') { sheet = m; menu(); focusFirst($('menu')); }
   else if (m === 'copyown') navigator.clipboard.writeText(own()).then(() => note('Private link copied'), () => note('Copying is not possible in this browser'));
   else if (m === 'earlier') { earlier = !earlier; lobby(view!); } else if (m === 'home') go('/'); else if (m === 'host') { store.set('table', ''); open('host'); } else if (m === 'watch') open('watch');
 });

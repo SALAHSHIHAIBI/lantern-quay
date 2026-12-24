@@ -1,10 +1,11 @@
 // What the two commentators say. F is Mr Finch, who watches the players as if they were wildlife. D is Don Ricco, who believes he owns the board.
 // Every line is a recording in talk/, named after its words by `clip` in contract.ts. A changed line needs a new recording: see talk/README.md.
 import type { Talk } from '../../client/contract.ts';
+import adults from './adults.ts';
 
 const F = (text: string) => ({ who: 0, text }), D = (text: string) => ({ who: 1, text });
 const talk: Talk = {
-  names: ['Mr Finch', 'Don Ricco'],
+  names: ['Mr Finch', 'Don Ricco'], adults,
   /** For anybody. */
   any: {
     start: [

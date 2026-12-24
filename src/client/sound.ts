@@ -28,6 +28,9 @@ export const sound = {
   get song() { return sound.songs.find(s => s.name === store.get('song')) ?? null; },
   /** Choosing one also turns the music up when it was off. */
   choose(name: string | null) { store.set('song', name ?? ''); if (levelOf('music') === 'off') store.set('vol-music', 'low'); stopMusic(); mix(); },
+  /** Strong language from the commentators. Nobody hears it until somebody turns it on in this browser. */
+  get adults() { return !!files.talk?.adults && store.get('adults') === 'yes'; },
+  set adults(yes: boolean) { store.set('adults', yes ? 'yes' : ''); hush(); },
   has: (p: Part) => p === 'effects' || !!(p === 'music' ? files.music?.length : files.talk),
 };
 function mix() {
@@ -93,7 +96,7 @@ export async function speak(urls: string[]): Promise<number | null> {
     const all = urls.map(load);
     for (const [k, one] of all.entries()) {
       const asked = voices.now, b = await one; if (me !== chat) return null; if (!b || (!k && voices.now - asked > 1.5)) return voices.now;
-      const { s } = start(b, bus.voices, 1, k ? 0.25 : 0); talk = s; duck.gain.setTargetAtTime(0.3, voices.now, 0.08);
+      const { s } = start(b, bus.voices, 1); talk = s; duck.gain.setTargetAtTime(0.3, voices.now, 0.08);
       await new Promise<void>(done => { s.onended = () => done(); }); if (me !== chat) return null;
     }
     return voices.now;

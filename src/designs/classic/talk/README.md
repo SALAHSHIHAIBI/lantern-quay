@@ -1,10 +1,12 @@
 # The commentators' recordings
 
-Each file is one line of `../talk.ts`. Its name comes from the words, by `clip` in `src/client/contract.ts`.
+Each file is one line of `../talk.ts` or `../adults.ts`. Its name comes from the words, by `clip` in `src/client/contract.ts`.
 
-The voices are made by a computer with Kokoro (Apache 2.0), and belong to no real person. Both characters are invented.
+The voices are made by a computer with VoxCPM2 (Apache 2.0). They were designed from a description, and belong to no real person. Both characters are invented.
 
 | Who | Voice |
 |---|---|
-| Mr Finch | Half `bm_george` and half `bm_lewis`, speed 0.84, 5% deeper, with a slight waver and long pauses |
-| Don Ricco | `im_nicola`, speed 0.9, English words said with Italian sounds, 8% deeper, with a little gravel |
+| Mr Finch | An old English stage actor, deep and slow. Hushed and dry, until he is not |
+| Don Ricco | An old mafia boss with an Italian accent, hoarse and pleased with himself |
+
+Every line got its own direction, such as "completely deadpan, a pause between the sentences".

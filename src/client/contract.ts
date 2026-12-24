@@ -59,7 +59,7 @@ export type Moment = (typeof MOMENTS)[number];
 /** `who` is a place in `names`. `folder` is the design whose talk folder has the recording, when it is not this one. */
 export interface Line { who: number; text: string; folder?: string }
 /** Commentators. Each entry is a short exchange: one line, or a few that answer each other. The recordings are in the design's talk folder. */
-export interface Talk { names: string[]; any: Partial<Record<Moment, Line[][]>>; /** For one piece, in the order of `tokens`. */ own?: (Partial<Record<Moment, Line[][]>> & { /** Tells the players which one is meant. */ call?: Line })[]; nudge?: Nudges }
+export interface Talk { names: string[]; any: Partial<Record<Moment, Line[][]>>; /** For one piece, in the order of `tokens`. */ own?: (Partial<Record<Moment, Line[][]>> & { /** Tells the players which one is meant. */ call?: Line })[]; nudge?: Nudges; /** Strong language, said instead of `any` and `own` where somebody turned it on. */ adults?: { any: Partial<Record<Moment, Line[][]>>; nudge: Nudges } }
 /** Reminders for a player who has not rolled or has not ended their turn. `roll` and `end` go from friendly to impatient, and `late` goes on from there for both. */
 export interface Nudges { roll: Line[][][]; end: Line[][][]; late: Line[][][] }
 /** The name of a line's recording. It comes from the words, so a changed line can never play an old recording. */

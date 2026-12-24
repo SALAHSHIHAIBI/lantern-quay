@@ -17,11 +17,13 @@ test('volumes and mute are chosen in the menu, and remembered', async () => {
   assert.equal(await page.locator('[data-p=music]').textContent(), 'MusicLow'); const songs = () => [...files].filter(f => /lofi|heist|eye|countdown/.test(f)); assert.equal(songs().length, 1, 'only the song that plays is fetched'); assert.match(songs()[0], /heist/); assert.equal(await page.locator('[data-m=music]').textContent(), 'SongAll in turn');
   await page.click('[data-m=music]'); assert.equal(await page.locator('.credits a').count(), 8); await page.click('[data-song=Lo-fi]'); assert.ok(await page.locator('[data-song=Lo-fi]').evaluate(el => el === document.activeElement && el.ariaPressed === 'true'));
   await page.waitForTimeout(500); assert.equal(songs().length, 2); assert.match(songs()[1], /lofi/); await page.click('[data-m=back]'); assert.equal(await page.locator('[data-m=music]').textContent(), 'SongLo-fi');
+  const adults = page.locator('[data-m=adults]'); assert.equal(await adults.textContent(), 'Adults onlyOff'); await adults.click(); await page.click('[data-m=back]'); assert.equal(await adults.textContent(), 'Adults onlyOff', 'asking is not turning on'); await adults.click(); await page.click('[data-m=swear]'); assert.equal(await adults.textContent(), 'Adults onlyOn');
   const effects = page.locator('[data-p=effects]'), mute = page.locator('[data-m=mute]');
   assert.equal(await effects.textContent(), 'Sound effectsMedium'); await effects.click(); assert.equal(await effects.textContent(), 'Sound effectsHigh');
   assert.ok(await effects.evaluate(el => el === document.activeElement), 'a controller stays on the button it pressed');
   await mute.click(); assert.ok(await effects.isDisabled()); assert.ok(files.size > 5, 'the recordings are fetched once sound is allowed');
   await page.reload(); await page.click('#menubtn'); await page.click('[data-m=settings]'); assert.equal(await page.locator('[data-m=music]').textContent(), 'SongLo-fi');
+  assert.equal(await adults.textContent(), 'Adults onlyOn', 'remembered'); await adults.click(); assert.equal(await adults.textContent(), 'Adults onlyOff');
   assert.equal(await effects.textContent(), 'Sound effectsHigh'); assert.match(await mute.textContent() ?? '', /Off/); await mute.click(); assert.ok(await effects.isEnabled());
   await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (localStorage[k] === 'Lo-fi') localStorage[k] = 'Sans Souci'; }); await page.reload(); await page.click('#menubtn'); await page.click('[data-m=settings]'); assert.equal(await page.locator('[data-m=music]').textContent(), 'SongAll in turn', 'a song that is gone');
   assert.deepEqual(errors, []); await page.close();
