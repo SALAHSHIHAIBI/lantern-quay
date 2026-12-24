@@ -10,7 +10,7 @@ export type Part = (typeof PARTS)[number];
 const GAIN: Record<Level, number> = { off: 0, low: 0.3, medium: 0.6, high: 1 }, LOUD: Record<Part, number> = { music: 0.35, effects: 1, voices: 1.6 };
 const FIRST: Record<Part, Level> = { music: 'low', effects: 'medium', voices: 'medium' };
 
-const NONE: Sounds = {}, ALL = '*';
+const NONE: Sounds = {};
 let ctx: AudioContext | null = null, notes: Words['sounds'] | null = null, files: Sounds = NONE, music: { stop(): void } | null = null, talk: AudioBufferSourceNode | null = null, wanted = false, turn = 0;
 let out: GainNode, duck: GainNode; const bus = {} as Record<Part, GainNode>, loaded = new Map<string, Promise<AudioBuffer | null>>();
 /** Only the screen that opened the table plays music and talks by itself. Several screens can stand in one room. */
@@ -24,10 +24,10 @@ export const sound = {
   /** The next louder setting, and off after the loudest. */
   next(p: Part) { store.set(`vol-${p}`, LEVELS[(LEVELS.indexOf(levelOf(p)) + 1) % LEVELS.length]); mix(); },
   get songs() { return files.music ?? []; },
-  /** The song that repeats, or null when all of them play in turn. */
-  get song() { const name = store.get('song'); return name === ALL ? null : sound.songs.find(s => s.name === name) ?? sound.songs[0] ?? null; },
+  /** The song that repeats, or null when all of them play in turn. That is also how it starts, and what is left when the chosen song is gone. */
+  get song() { return sound.songs.find(s => s.name === store.get('song')) ?? null; },
   /** Choosing one also turns the music up when it was off. */
-  choose(name: string | null) { store.set('song', name ?? ALL); if (levelOf('music') === 'off') store.set('vol-music', 'low'); stopMusic(); mix(); },
+  choose(name: string | null) { store.set('song', name ?? ''); if (levelOf('music') === 'off') store.set('vol-music', 'low'); stopMusic(); mix(); },
   has: (p: Part) => p === 'effects' || !!(p === 'music' ? files.music?.length : files.talk),
 };
 function mix() {

@@ -14,15 +14,16 @@ test('volumes and mute are chosen in the menu, and remembered', async () => {
   const page = await browser.newPage(), errors: string[] = [], files = new Set<string>();
   page.on('pageerror', e => errors.push(e.message)); page.on('response', r => { if (r.url().endsWith('.mp3')) { files.add(r.url()); assert.equal(r.status(), 200); assert.equal(r.headers()['content-type'], 'audio/mpeg'); } });
   await page.goto(table.url); await page.click('[data-m=host]'); await page.click('#menubtn'); await page.click('[data-m=settings]');
-  assert.equal(await page.locator('[data-p=music]').textContent(), 'MusicLow'); const songs = () => [...files].filter(f => /lofi|heist|souci|planta|oliver|strange|eye|countdown/.test(f)); assert.equal(songs().length, 1, 'only the song that plays is fetched'); assert.match(songs()[0], /lofi/);
-  await page.click('[data-m=music]'); assert.equal(await page.locator('.credits a').count(), 16); await page.click('[data-song=Heist]'); assert.ok(await page.locator('[data-song=Heist]').evaluate(el => el === document.activeElement && el.ariaPressed === 'true'));
-  await page.waitForTimeout(500); assert.equal(songs().length, 2); assert.match(songs()[1], /heist/); await page.click('[data-m=back]'); assert.equal(await page.locator('[data-m=music]').textContent(), 'SongHeist');
+  assert.equal(await page.locator('[data-p=music]').textContent(), 'MusicLow'); const songs = () => [...files].filter(f => /lofi|heist|eye|countdown/.test(f)); assert.equal(songs().length, 1, 'only the song that plays is fetched'); assert.match(songs()[0], /heist/); assert.equal(await page.locator('[data-m=music]').textContent(), 'SongAll in turn');
+  await page.click('[data-m=music]'); assert.equal(await page.locator('.credits a').count(), 8); await page.click('[data-song=Lo-fi]'); assert.ok(await page.locator('[data-song=Lo-fi]').evaluate(el => el === document.activeElement && el.ariaPressed === 'true'));
+  await page.waitForTimeout(500); assert.equal(songs().length, 2); assert.match(songs()[1], /lofi/); await page.click('[data-m=back]'); assert.equal(await page.locator('[data-m=music]').textContent(), 'SongLo-fi');
   const effects = page.locator('[data-p=effects]'), mute = page.locator('[data-m=mute]');
   assert.equal(await effects.textContent(), 'Sound effectsMedium'); await effects.click(); assert.equal(await effects.textContent(), 'Sound effectsHigh');
   assert.ok(await effects.evaluate(el => el === document.activeElement), 'a controller stays on the button it pressed');
   await mute.click(); assert.ok(await effects.isDisabled()); assert.ok(files.size > 5, 'the recordings are fetched once sound is allowed');
-  await page.reload(); await page.click('#menubtn'); await page.click('[data-m=settings]'); assert.equal(await page.locator('[data-m=music]').textContent(), 'SongHeist');
+  await page.reload(); await page.click('#menubtn'); await page.click('[data-m=settings]'); assert.equal(await page.locator('[data-m=music]').textContent(), 'SongLo-fi');
   assert.equal(await effects.textContent(), 'Sound effectsHigh'); assert.match(await mute.textContent() ?? '', /Off/); await mute.click(); assert.ok(await effects.isEnabled());
+  await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (localStorage[k] === 'Lo-fi') localStorage[k] = 'Sans Souci'; }); await page.reload(); await page.click('#menubtn'); await page.click('[data-m=settings]'); assert.equal(await page.locator('[data-m=music]').textContent(), 'SongAll in turn', 'a song that is gone');
   assert.deepEqual(errors, []); await page.close();
 });
 
@@ -30,7 +31,7 @@ for (const design of ['classic', 'manchester']) test(`the commentators remind a 
   const g = await table.setUp(design === 'classic' ? 'TALK' : 'TALM', design, [{ kind: 'screen' }, { kind: 'bot' }], () => {});
   const page = await browser.newPage(), errors: string[] = [], said: string[] = []; page.on('pageerror', e => errors.push(e.message)); page.on('response', r => { if (r.url().includes('/talk/')) { said.push(r.url()); assert.equal(r.status(), 200); } });
   await page.addInitScript(x => localStorage.setItem('di-table', x), g.screen); await page.goto(table.url); await page.waitForSelector('#local [data-id=roll]');
-  assert.deepEqual(said, [], 'nothing has happened'); assert.match(await page.evaluate(d => import(`/designs/${d}/sounds.js`).then(m => m.default.music[0].file), design), /lofi/);
+  assert.deepEqual(said, [], 'nothing has happened'); assert.match(await page.evaluate(d => import(`/designs/${d}/sounds.js`).then(m => m.default.music[0].file), design), /heist/);
   await page.mouse.click(5, 5); for (const end = Date.now() + 40000; said.length < 2; await page.waitForTimeout(200)) assert.ok(Date.now() < end, 'nobody was reminded to roll'); assert.ok((said as string[])[0].includes(`/designs/${design}/talk/`), 'he says who he means');
   await page.waitForFunction(() => (window as any).game.idle()); said.length = 0;
   await page.evaluate(`document.body.insertAdjacentHTML('beforeend', '<button id=zz style="position:fixed;inset:0 auto auto 0;z-index:99" data-c=\\'{"c":"surrender","seat":0}\\'>x</button>')`); await page.click('#zz');
