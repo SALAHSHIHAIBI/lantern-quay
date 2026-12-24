@@ -34,7 +34,7 @@ The board is a solid table: dice are thrown over felt, each piece walks in its o
 
 **Skip**, or a press on a key or controller, goes straight to the next turn on that screen.
 
-**Manchester comes in two looks**, picked under Board: **Manchester**, and **Manchester in Blender**, with modelled characters, buildings and traffic. Rules, places, cards and voices are the same. Its models are only fetched when somebody picks it. In the Blender one the board drops in and the city puts itself together when a game starts, and each player can **flip the board** three times a game, from their own controls. Everything lands back where it was: it is only for show, and the game itself never knows.
+**Manchester comes in two looks**, picked under Board: **Manchester**, and **Manchester Blender**, with modelled characters, buildings and traffic. Rules, places, cards and voices are the same. Its models are only fetched when somebody picks it. In the Blender one the board drops in and the city puts itself together when a game starts, and each player can **flip the board** three times a game, from their own controls. Everything lands back where it was: it is only for show, and the game itself never knows.
 
 ## Choosing who to be
 
