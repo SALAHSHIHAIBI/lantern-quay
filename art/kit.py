@@ -85,7 +85,7 @@ def study():
     m = bpy.data.materials.new('study'); m.use_nodes = True; t = m.node_tree; b = t.nodes['Principled BSDF']; a = t.nodes.new('ShaderNodeAttribute'); a.attribute_name = 'tone'; r = t.nodes.new('ShaderNodeAttribute'); r.attribute_name = 'dull'
     t.links.new(a.outputs['Color'], b.inputs['Base Color']); t.links.new(r.outputs['Fac'], b.inputs['Roughness']); return m
 TEXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '.work', 'art', 'ph')
-def stuff(name, tone='#ffffff', dull=.7, photo=None, scale=1.0, bump=1.0, glow=None, metal=0, mottle=0):
+def stuff(name, tone='#ffffff', dull=.7, photo=None, scale=1.0, bump=1.0, glow=None, metal=0, mottle=0, gain=1):
     """What something is made of. `photo` is a Poly Haven texture, laid on from all sides and tinted; `scale` is how much of the model one tile covers."""
     m = bpy.data.materials.get(name)
     if m: return m
@@ -97,7 +97,7 @@ def stuff(name, tone='#ffffff', dull=.7, photo=None, scale=1.0, bump=1.0, glow=N
             n = t.nodes.new('ShaderNodeTexImage'); n.image = bpy.data.images.load(os.path.join(TEXTURES, f'{photo}-{kind}.jpg'), check_existing=True); t.links.new(k.outputs[0], n.inputs[0])
             if kind != 'diff': n.image.colorspace_settings.name = 'Non-Color'
             return n
-        d = pic('diff'); x = t.nodes.new('ShaderNodeMix'); x.data_type = 'RGBA'; x.blend_type = 'MULTIPLY'; x.inputs[0].default_value = 1; t.links.new(d.outputs[0], x.inputs[6]); x.inputs[7].default_value = c; t.links.new(x.outputs[2], b.inputs['Base Color']); t.links.new(pic('rough').outputs[0], b.inputs['Roughness'])
+        d = pic('diff'); x = t.nodes.new('ShaderNodeMix'); x.data_type = 'RGBA'; x.blend_type = 'MULTIPLY'; x.inputs[0].default_value = 1; t.links.new(d.outputs[0], x.inputs[6]); x.inputs[7].default_value = (*[v * gain for v in c[:3]], 1); t.links.new(x.outputs[2], b.inputs['Base Color']); t.links.new(pic('rough').outputs[0], b.inputs['Roughness'])
         h = t.nodes.new('ShaderNodeBump'); h.inputs['Strength'].default_value = bump; h.inputs['Distance'].default_value = .03 * scale; g = t.nodes.new('ShaderNodeRGBToBW'); t.links.new(d.outputs[0], g.inputs[0]); t.links.new(g.outputs[0], h.inputs['Height']); t.links.new(h.outputs[0], b.inputs['Normal'])
     elif mottle:
         n = t.nodes.new('ShaderNodeTexNoise'); n.inputs['Scale'].default_value = 5; n.inputs['Detail'].default_value = 6; t.links.new(geo.outputs['Position'], n.inputs['Vector']); x = t.nodes.new('ShaderNodeMix'); x.data_type = 'RGBA'; t.links.new(n.outputs[0], x.inputs[0]); x.inputs[6].default_value = (*[v * (1 - mottle) for v in c[:3]], 1); x.inputs[7].default_value = (*[min(1, v * (1 + mottle)) for v in c[:3]], 1); t.links.new(x.outputs[2], b.inputs['Base Color'])
@@ -192,3 +192,45 @@ def save(objs, path=OUT, quality=80, tight=True):
     if tight and os.environ.get('LOOSE'): save(objs, os.environ['LOOSE'], quality, False) # one that needs no decoder
     only(*objs); bpy.ops.export_scene.gltf(filepath=os.path.abspath(path), export_format='GLB', use_selection=True, export_image_format='WEBP', export_image_quality=quality, export_yup=True, export_apply=False, export_skins=True, export_animations=False, export_tangents=False, export_attributes=False, export_vertex_color='NONE', export_meshopt_compression_enable=tight)
     print('SAVED', path, os.path.getsize(path) // 1024, 'KB', sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objs if o.type == 'MESH'), 'triangles')
+
+# ---- Pieces: soft or round parts, each hanging on a bone ----
+def slab(p, at, half, r=.02, rx=0, ry=0, rz=0):
+    """A box with round edges; `half` is from its middle to its sides."""
+    q = np.abs(turn(p, at, rx, ry, rz)) - V(*half) + r; return np.linalg.norm(np.maximum(q, 0), axis=1) + np.minimum(q.max(1), 0) - r
+def can(p, at, r, h, round_=.01, axis=2):
+    """A round tin with its middle at `at`, `h` tall along an axis."""
+    q = p - V(*at); o = [i for i in range(3) if i != axis]; d = np.stack([np.hypot(q[:, o[0]], q[:, o[1]]) - r + round_, np.abs(q[:, axis]) - h / 2 + round_], 1); return np.linalg.norm(np.maximum(d, 0), axis=1) + np.minimum(d.max(1), 0) - round_
+def ring(p, at, R, r, axis=2):
+    q = p - V(*at); o = [i for i in range(3) if i != axis]; return np.hypot(np.hypot(q[:, o[0]], q[:, o[1]]) - R, q[:, axis]) - r
+def flat(p, rgb): return np.tile(lin(rgb), (len(p), 1))
+def tube(name, a, b, r, n=10, m=1, r2=None):
+    """A straight stick between two points, as a mesh."""
+    a, b = Vector(a), Vector(b); q = (b - a).to_track_quat('Z', 'Y').to_matrix(); r2 = r if r2 is None else r2; P = [tuple(a + (b - a) * (i / m) + q @ Vector((math.cos(t), math.sin(t), 0)) * (r + (r2 - r) * i / m)) for i in range(m + 1) for t in [2 * math.pi * (k + .5) / n for k in range(n)]]
+    return mesh(name, P, [(i * n + k, i * n + (k + 1) % n, (i + 1) * n + (k + 1) % n, (i + 1) * n + k) for i in range(m) for k in range(n)] + [tuple(range(n))[::-1], tuple(range(m * n, m * n + n))])
+class Piece:
+    """Collects the parts of a piece, twice: with every detail, and light. Then bakes, binds and saves it."""
+    def __init__(self, name): fresh(); self.name, self.high, self.low = name, [], []
+    def soft(self, f, lo, hi, coat, bone_, faces, fine=.006, rough=.014):
+        """`coat` takes points and gives colour, dullness and, if wanted, how far to lift the skin. `bone_` is a name, or gives {bone: weight} for points."""
+        h = skin('h', f, lo, hi, fine); c = coat(spots(h)); 
+        if len(c) > 2: lift(h, c[2])
+        paint(h, c[0], c[1]); self.high.append(h); l = skin('l', f, lo, hi, rough); thin(l, faces); self.low.append((l, bone_)); return h
+    def hard(self, high, low, rgb, dull, bone_):
+        """Two meshes made elsewhere; `low` may be None when the picture of it is enough."""
+        q = spots(high); paint(high, rgb(q) if callable(rgb) else rgb, dull); self.high.append(high)
+        if low: self.low.append((low, bone_))
+    def done(self, bones, size=1024, reach=.02, shade=.75, keep=None, view=(40, 14)):
+        show = os.environ.get('SHOW')
+        if show:
+            for h in self.high: h.data.materials.clear(); h.data.materials.append(study())
+            look(show + '-high.png', self.high, *view, 640, 12)
+            if os.environ.get('STOP'): sys.exit()
+        for i, (o, _) in enumerate(self.low): o.data.attributes.new('part', 'INT', 'POINT').data.foreach_set('value', [i] * len(o.data.vertices))
+        one = fuse(self.name, [o for o, _ in self.low]) if len(self.low) > 1 else self.low[0][0]; one.name = self.name; only(one); bpy.ops.object.transform_apply(); unwrap(one, .004)
+        hi = fuse('detail', self.high); bake([hi], one, size, reach, shade, keep={'dull': 256, **(keep or {})}); arm = rig('bones', bones); p = spots(one); part = np.empty(len(p), np.int32); one.data.attributes['part'].data.foreach_get('value', part); W = {b.name: np.zeros(len(p), np.float32) for b in arm.data.bones}
+        for i, (_, b) in enumerate(self.low):
+            on = part == i
+            for k, w in ({b: 1.0} if isinstance(b, str) else b(p[on])).items(): W[k][on] = w
+        one.data.attributes.remove(one.data.attributes['part']); bind(one, arm, W)
+        if show: look(show + '-low.png', [one], *view, 640, 12)
+        save([arm, one])

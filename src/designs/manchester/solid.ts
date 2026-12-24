@@ -8,7 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Place, SolidLook, Words } from '../../client/contract.ts';
 import { DIE_FACES, canvas, die, join, tint, wood } from '../../client/three/parts.ts';
 import { BOARD, STATION_RENT } from '../../engine/board.ts';
-import { ROOFS, ROOF_Y, SQUARE, city } from './city.ts';
+import { ROOFS, ROOF_Y, SQUARE, city, type City, type Models } from './city.ts';
 import { BEE, BRICK, CORNER, INK, SIDE, STONE, TITLE, TOP, bee, dice, hexagon, mark, place, print, standAt, type C } from './print.ts';
 import { fonts, model } from './scene.ts';
 import { DARK, PIECES, STEEL, at, board, lathe, mill, rod, terrace, type G } from './shapes.ts';
@@ -34,7 +34,8 @@ function bricks() {
 }
 const NOTE_COLORS: Record<number, string> = { 500: '#e9b44c', 100: '#d98a72', 50: '#8fa9d6', 20: '#83bd86', 10: '#e6d272', 5: '#e3a7b8', 1: '#ece7da' };
 
-export async function solid(words: Words): Promise<SolidLook> {
+/** A second look can bring better models. */
+export async function solid(words: Words, own?: Models): Promise<SolidLook & { middle: City }> {
   await fonts();
   const paper = new MeshStandardMaterial({ color: '#e9e6dc', roughness: 0.8 }), faces = new Map<string, Material>(), wide = new BoxGeometry(1.7, 0.035, 1.05);
   const faced = (top: Material, under: Material) => { const m = new Mesh(wide, [paper, paper, top, under, paper, paper]); m.castShadow = m.receiveShadow = true; return m; };
@@ -44,8 +45,9 @@ export async function solid(words: Words): Promise<SolidLook> {
   const deck = (d: number): Place => ({ x: ROOFS[d][0], y: TOP + ROOF_Y + 0.27, z: ROOFS[d][1], w: 1.24, d: 0.77, turn: 0 }), felt = { x: SQUARE.x, y: TOP + 0.03, z: SQUARE.z, w: SQUARE.w, h: 0, d: SQUARE.d };
   // All deeds share one picture, so that a table full of them stays cheap to draw.
   const list = BOARD.flatMap((b, i) => ('price' in b ? [i] : [])), CW = 300, CH = 420, sheet = new MeshStandardMaterial({ roughness: 0.6 });
-  const middle = city(words);
+  const middle = city(words, own);
   return {
+    middle,
     build(scene, sharp) {
       const S = sharp ? 4096 : 2048, map = canvas(S, S, c => print(c, S, words, true)) as CanvasTexture; map.anisotropy = 16;
       const grain = wood('#54392a', '#170d07', 2.2, 5); grain.anisotropy = 8; const desk = new Mesh(new RoundedBoxGeometry(27, 0.9, 23, 4, 0.4), new MeshStandardMaterial({ map: grain, roughness: 0.75 })); desk.position.y = DESK - 0.45; desk.receiveShadow = true;
@@ -65,6 +67,7 @@ export async function solid(words: Words): Promise<SolidLook> {
       const sun = new DirectionalLight('#fff6ea', 2.3); sun.position.set(-9.5, 13, -5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 10, bottom: -10, near: 4, far: 34 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.025; sun.shadow.radius = 4; const fill = new DirectionalLight('#a9c8ee', 0.75); fill.position.set(8, 9, 12);
       middle.place.position.y = TOP + 0.03;
       const bars = join(BOARD.flatMap((b, i) => (b.kind === 'street' ? on(i, 0, -CORNER / 2 + 0.19, [tint(new RoundedBoxGeometry(0.96, CURB * 2, 0.36, 2, 0.02), words.groups[b.group].color)]) : [])), { roughness: 0.5 });
+      for (const o of [body, top, rim, bars]) o.name = 'board'; middle.place.name = 'city'; tops.name = 'mats'; things.name = 'things'; for (const o of stacks) o.name = 'stack';
       scene.add(floor, desk, under, body, top, middle.place, rim, bars, ...stacks, tops, things, sign, sun, fill, new HemisphereLight('#e6eef4', '#2c2622', 0.6));
     },
     stand: standAt, frame: [[-6.36, 0, -6.36], [6.36, 0, -6.36], [-6.36, 0, 6.36], [6.36, 0, 6.36], [-5, 0.9, -5.7], [5, 0.9, -5.7]], alive: s => middle.alive(s), gait: t => GAITS[t],

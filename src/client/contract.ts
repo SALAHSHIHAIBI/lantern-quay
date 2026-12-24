@@ -1,7 +1,7 @@
 // What every design must supply. The types make the build fail when anything is missing.
 // A design folder holds words.ts (used by phones and the big screen), scene.ts (3D, big screen only) and style.css.
 import type { Gait } from './three/walk.ts';
-import type { Mesh, Object3D, Scene, BufferGeometry, Material, Vector3 } from 'three';
+import type { Matrix4, Mesh, Object3D, Scene, BufferGeometry, Material, Vector3 } from 'three';
 import type { ErrorCode } from '../table/protocol.ts';
 
 /** Game wording. {curly} parts are filled in: p, q = players, n = money, space, a, b, thing. */
@@ -41,6 +41,7 @@ export interface Words {
   phrases: Record<PhraseKey, string>; errors: Record<ErrorCode, string>; sounds: Record<SoundName, Note[]> & Partial<Record<TouchName, Note[]>>;
   /** What computer players say now and then. Leave it out for a quiet table. */
   remarks?: Record<RemarkKey, string[]>;
+  /** For a look whose board can be thrown over by an angry player: the button, how many are left, and what is said about {p}. */ flip?: { button: string; left: string; said: string[] };
 }
 
 /** Recordings, in a design's sounds.ts. All of it is optional: a sound without a recording plays the notes in `Words`. */
@@ -101,6 +102,14 @@ export type MakeLook = (words: Words) => Look | Promise<Look>;
 export interface SceneModule { default: MakeLook; solid?: (words: Words) => Promise<SolidLook>; /** Without it, choosing a piece shows flat pictures and there is no line-up. */ cast?: (words: Words) => Promise<CastLook>; }
 
 export type { Gait, Going } from './three/walk.ts';
+/** A board in pieces. Everything on it is in its place unless it is moved with `put`, which is what a part does on top of standing there. */
+export interface Apart {
+  /** Turns over in one piece, about the middle of the table. */ board: Object3D; /** Loose things of the look's own that stand on it. */ riders: Object3D[];
+  /** The parts of the middle: where each stands, how far it reaches and how high it is. */ parts: { at: [number, number, number]; r: number; h: number }[];
+  put(part: number, m: Matrix4): void;
+  /** Takes the middle apart, or makes one thing of it again. */ open(on: boolean): void;
+  /** Everything alive in the middle: 0 is not there, 1 as always. */ life(k: number): void;
+}
 export interface Rise { material: Material; ms: number; parts: { geometry: BufferGeometry; from: [number, number, number]; at: number; land: number }[] }
 export interface Box { x: number; y: number; z: number; w: number; h: number; d: number }
 /** What the solid table needs on top of the flat one. */
@@ -116,6 +125,7 @@ export interface SolidLook extends Look {
   /** What the everyday view must show, usually only the board, so that it can be read. `corners` is the whole table, for when things go from one place to another. */ frame?: [number, number, number][];
   /** A middle that is never still: called about 30 times a second with the time that has passed, while animations are on. */ alive?(seconds: number): void;
   /** How a piece moves along in its own way. Without it, pieces glide. */ gait?(token: number): Gait;
+  /** For a board that can put itself together and be thrown over. */ apart?: Apart;
   /** How a building goes up: its parts in one material, each with where it comes from and when it starts and lands (0 to 1). Without it, buildings drop from above. */ rise?(hotel: boolean): Rise | null;
   /** Where a player's money and deeds lie, or the bank's (-1), for a table of `n`. `w` is how much room there is. */
   seat(i: number, n: number): Place;

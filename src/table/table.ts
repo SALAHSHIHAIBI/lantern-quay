@@ -24,7 +24,11 @@ export interface Room {
   settled?: number[];
   /** Before a game: everyone is here, and now they choose their pieces. */
   choosing?: boolean;
+  /** How often each seat has thrown the board over in this game. It is only for show, and never touches the game. */
+  flips?: number[];
 }
+/** Times a player may throw the board over in one game, and milliseconds between any two, so that everyone can see each of them. */
+export const FLIPS = 3, FLIP_GAP = 5000;
 export const PACES = ['relaxed', 'brisk', 'fast'] as const;
 export type Pace = (typeof PACES)[number];
 export const TRADES = ['stop', 'side'] as const;
@@ -32,6 +36,8 @@ export type Trades = (typeof TRADES)[number];
 const OPEN: Room = { paused: '', asked: [] };
 /** Pauses or goes on, and keeps what the host has set. */
 const now = (r: Room, paused: Room['paused'] = ''): Room => ({ ...r, paused, asked: [], choosing: false });
+/** The same for a new game, in which nobody has thrown the board over yet. */
+const anew = (r: Room): Room => { const { flips: _, ...x } = now(r); return x; };
 export const FORMAT = 1;
 export function upgrade(r: GameRecord): GameRecord {
   if (r.format > FORMAT) throw new Error(`Game ${r.id} was saved by a newer version`);
@@ -64,6 +70,8 @@ export type Command =
   | { c: 'set'; pace?: Pace; trades?: Trades }
   /** A player would like a paused game to go on. */
   | { c: 'ask' }
+  /** A player throws the board over, for show. It comes back as it was. */
+  | { c: 'flip'; seat: number }
   /** `moves` is how many actions the sender had seen, so a press meant for an earlier moment does nothing. */
   | { c: 'act'; seat: number; a: Action; moves: number };
 export interface SeatView { name: string; kind: SeatKind; skill: Skill; token: number; auto: boolean; pad: number; online: boolean; /** This player has the board on their own screen. */ board: boolean }
@@ -254,6 +262,11 @@ export class Table {
           if (!g.room.paused || me < 0) return null; const asked = [...new Set([...g.room.asked, me])];
           return this.agreed(asked) ? this.resume(g) : { to: { game: { ...g, room: { ...g.room, asked } } } };
         }
+        case 'flip': {
+          const at = screen ? cmd.seat : me, flips = g.seats.map((_, i) => g.room.flips?.[i] ?? 0), who = g.seats[at]; if (!who) throw new TableError('no-seat'); if (who.kind !== (screen ? 'screen' : 'phone')) throw new TableError('other-seat');
+          if (g.status !== 'playing' || g.room.paused || !this.plays(at) || flips[at] >= FLIPS || Date.now() - this.flipped < FLIP_GAP) return null;
+          this.flipped = Date.now(); flips[at]++; return { to: { game: { ...g, room: { ...g.room, flips } } } };
+        }
         case 'addBot': hostOnly(); return { to: { game: this.seated('bot', '', '', SKILLS.find(k => k === cmd.skill) ?? 'steady') } };
         case 'addSeat': if (!screen) throw new TableError('screen-only'); return { to: { game: this.seated('screen', cmd.name, '', 'steady', Number.isInteger(cmd.pad) ? cmd.pad : -1) } };
         case 'remove': {
@@ -283,18 +296,18 @@ export class Table {
         case 'restart': {
           if (!g.state) throw new TableError('not-started');
           hostOnly();
-          return this.begin({ ...Table.blank(this.hooks.id(), g.code, g.design, g.screen, g.seats.map(x => ({ ...x, auto: false }))), room: now(g.room) }, this.ended());
+          return this.begin({ ...Table.blank(this.hooks.id(), g.code, g.design, g.screen, g.seats.map(x => ({ ...x, auto: false }))), room: anew(g.room) }, this.ended());
         }
         case 'lobby': {
           if (lobby) return null;
           hostOnly();
-          return { to: { game: { ...Table.blank(this.hooks.id(), g.code, g.design, g.screen, g.seats.map(x => ({ ...x, auto: false }))), room: now(g.room) }, replaced: this.ended() } };
+          return { to: { game: { ...Table.blank(this.hooks.id(), g.code, g.design, g.screen, g.seats.map(x => ({ ...x, auto: false }))), room: anew(g.room) }, replaced: this.ended() } };
         }
         case 'reopen': {
           inLobby(); hostOnly();
           const old = await this.hooks.find(String(cmd.id));
           if (!old?.state) throw new TableError('gone');
-          return { to: { game: { ...upgrade(old), status: old.state.phase.k === 'over' ? 'finished' : 'playing', room: now(g.room) }, replaced: g } };
+          return { to: { game: { ...upgrade(old), status: old.state.phase.k === 'over' ? 'finished' : 'playing', room: { ...now(g.room), flips: old.room?.flips ?? [] } }, replaced: g } };
         }
         default: throw new TableError('unknown');
       }
@@ -308,6 +321,7 @@ export class Table {
     const seed = this.hooks.seed(), state = newGame(g.seats.length, seed);
     return { to: { game: { ...g, status: 'playing' as const, seed, start: state, state, moves: 0, room: now(g.room) }, replaced }, events: [{ e: 'turn' as const, p: state.turn }] };
   }
+  private flipped = 0;
   /** Whose dice may be shaken by this phone (`by`), or by a big screen (null): the player about to roll, or nobody. */
   shaker(by: string | null) {
     const { state, seats, room, status } = this.game; if (!state || status !== 'playing' || room.paused || state.phase.k !== 'roll') return NOBODY;

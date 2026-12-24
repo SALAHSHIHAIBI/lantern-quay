@@ -44,4 +44,6 @@ export interface Stage {
   run(ms: number): Promise<void>;
   /** Straight to the end of everything that is moving, and of what follows, until `jump(false)`. */
   jump(on: boolean): void;
+  /** For boards that come apart: it puts itself together at the start of a game. */ open?(): Promise<void>;
+  /** An angry player throws it over, and everything comes back to where it was. `n` makes each time a little different. */ flip?(n: number): Promise<void>;
 }

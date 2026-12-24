@@ -9,6 +9,7 @@ import { BOARD, HOTEL, N } from '../../engine/board.ts';
 import { next } from '../../engine/rng.ts';
 import type { Side, State, Throw } from '../../engine/types.ts';
 import type { Box, Place, SolidLook } from '../contract.ts';
+import { Upheaval, type Thing } from './apart.ts';
 import { canvas } from './parts.ts';
 import { Held, wayOf } from './held.ts';
 import type { Motion, Play, Stage, Who } from './stage.ts';
@@ -316,6 +317,26 @@ export class Table3D implements Stage {
     }
     set(4, 0); await this.run(350 * k); let hit = false;
     await this.run(900 * k, t => { const f = t / 0.5; if (f >= 1 && !hit) { hit = true; this.snd('hit', 0.9); } set(f < 1 ? 4 * (1 - f * f) : 0, f < 1 ? 0.1 : -0.32 * Math.cos((f - 1) * 11) * Math.exp(-(f - 1) * 5)); }); set(0, 0);
+  }
+  /** Everything on the board, ready to leave it. */
+  private loose(): { up: Upheaval; end: () => void } | null {
+    const a = this.look.apart; if (!a) return null; this.hold(-1); const { snd } = this, inv = new Matrix4(), M = new Matrix4(), things: Thing[] = [], whole = (o: Object3D, kind: Thing['kind'], r: number, h: number) => { o.updateMatrix(); const base = o.matrix.clone(), p = o.position.clone(), q = o.quaternion.clone(), s = o.scale.clone(); things.push({ kind, at: p.clone(), r, h, set: m => M.multiplyMatrices(m, base).decompose(o.position, o.quaternion, o.scale) }); back.push(() => { o.position.copy(p); o.quaternion.copy(q); o.scale.copy(s); }); }, back: (() => void)[] = [];
+    a.parts.forEach((p, i) => things.push({ kind: 'part', at: new Vector3(...p.at), r: p.r, h: p.h, set: m => a.put(i, M.multiplyMatrices(inv, m)) })); for (const o of a.riders) whole(o, 'deck', 0.6, 0.3);
+    for (const x of [this.houses, this.hotels]) for (let i = 0; i < x.count; i++) { const base = new Matrix4(); x.getMatrixAt(i, base); things.push({ kind: 'house', at: new Vector3().setFromMatrixPosition(base), r: 0.12, h: 0.3, set: m => { x.setMatrixAt(i, M.multiplyMatrices(m, base)); x.instanceMatrix.needsUpdate = true; } }); back.push(() => { x.setMatrixAt(i, base); x.instanceMatrix.needsUpdate = true; }); }
+    for (const o of this.pieces) if (o.visible) whole(o, 'piece', 0.3, 0.8); for (const o of this.dice) whole(o, 'dice', 0.3, 0.6);
+    // Whatever lies flat on the board goes with it, and highlights wait.
+    const flat = [a.board, this.markers, this.shades], marks = [this.here, this.there, this.veil, this.glow].map(o => ({ o, was: o.visible })); for (const { o } of marks) o.visible = false; a.open(true);
+    const up = new Upheaval(things, { board: (p, q) => { for (const o of flat) { o.position.copy(p); o.quaternion.copy(q); } a.board.updateMatrix(); inv.copy(a.board.matrix).invert(); }, life: k => a.life(k), hit: loud => { if (!this.jumping) snd('hit', loud); } }, this.flips);
+    return { up, end: () => { for (const f of back) f(); for (const o of flat) { o.position.set(0, 0, 0); o.quaternion.identity(); } for (const { o, was } of marks) o.visible = was; a.life(1); a.open(false); this.touch(); } };
+  }
+  private flips = 0;
+  async open() {
+    if (this.motion !== 'full' || this.jumping || this.lost || document.hidden) return; const x = this.loose(); if (!x) return; this.stay(); const to = [...this.goal] as View, wide = this.zoom === 1, from: View = [0, to[1] + 0.6, to[2] * 1.16, -0.75, Math.max(0.42, to[4] - 0.42)];
+    try { await this.run(6800, t => { x.up.open(t); if (wide) { const e = ease(MathUtils.clamp((t - 0.05) / 0.87, 0, 1)); this.goal = from.map((v, i) => mix(v, to[i], e)) as View; this.cur = [...this.goal]; this.vel = [0, 0, 0, 0, 0]; } }); } finally { x.end(); this.rest(); }
+  }
+  async flip(n: number) {
+    if (this.motion === 'off' || this.jumping || this.lost || document.hidden) return; this.flips = n; const x = this.loose(); if (!x) return; const calm = this.motion !== 'full', ms = calm ? 1300 : 5200; this.shot(0, 0, 0, 1.16);
+    let home = false; try { await this.run(ms, t => { x.up.flip(t, ms / 1000, calm); if (t > 0.6 && !home) { home = true; this.rest(); } }); } finally { x.end(); this.rest(); }
   }
   highlight(space: number | null) { this.glow.visible = space !== null; if (space !== null) { const a = this.look.area(space); this.glow.position.set(a.x, a.y + 0.016, a.z); this.glow.rotation.y = a.turn; this.glow.scale.set(a.w, 1, a.d); } this.touch(); }
   pick(x: number, y: number): number | null {

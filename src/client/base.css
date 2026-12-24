@@ -25,6 +25,8 @@ label { display: block; font-weight: 600; } label input { margin-top: .3em; }
 .panel .body { flex: 1; overflow-y: auto; padding: .9em; min-height: 0; } .panel .body > * + * { margin-top: .75em; } .panel h2 { font-size: 1.45em; } .panel h3 { font-size: 1.05em; } .panel h3 small { color: var(--soft); font-weight: 500; } .panel p { color: var(--soft); }
 .panel nav { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-top: 1px solid var(--line); } .panel nav button { border: 0; border-radius: 0; background: none; color: var(--soft); min-height: 3.2em; padding: .5em .2em; } .panel nav .on { color: var(--main); box-shadow: inset 0 .18em var(--main); }
 .quit { border-top: 1px solid var(--line); padding-top: .75em; } .quit button { width: 100%; }
+/* Throwing the board over. It works while others are still watching something, because that is when people are angry. */
+.rage { margin-top: 1em; text-align: center; } .rage button { width: 100%; background: none; border-style: dashed; opacity: .85; } .busy .rage button { pointer-events: auto; }
 .acts { display: grid; gap: .55em; } .acts.stay { position: sticky; bottom: -.9em; background: var(--panel); padding: .6em 0 .9em; margin-bottom: -.9em; }
 .deed { border: 1px solid var(--line); border-radius: .6em; background: #fff; overflow: hidden; padding-bottom: .4em; } .deed h3 { border-top: .75em solid var(--c); padding: .5em .75em 0; font-size: 1.15em; } .deed p { padding: 0 .75em .35em; color: var(--soft); font-size: .92em; }
 .deed dl div { display: flex; justify-content: space-between; padding: .14em .75em; font-size: .94em; } .deed dd { font-variant-numeric: tabular-nums; font-weight: 600; } .deed dl .on { background: #fbe9b4; }

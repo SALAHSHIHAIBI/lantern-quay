@@ -97,7 +97,7 @@ else void loadWords('classic').then(w => {
   words = w; title(); panel = new Panel($('panel'), w, a => cmd({ c: 'act', seat: -1, a, moves: shown!.moves }), (n, x, y) => link.send({ m: 'hold', n, x, y }));
   // Iphones cannot buzz, so the knocks can be heard as well.
   panel.hand.loose = true; panel.hand.knock = f => play('hit', 0.15 + f * 0.6); addEventListener('pointerup', wake);
-  panel.onboard = board; panel.head = '<button data-x="menu">Menu</button>';
+  panel.onflip = seat => { navigator.vibrate?.([60, 40, 200]); cmd({ c: 'flip', seat }); }; panel.onboard = board; panel.head = '<button data-x="menu">Menu</button>';
   if (pass) { carry(pass); return; }
   $<HTMLInputElement>('code').value = code; $<HTMLInputElement>('name').value = name; show('join'); (code ? $('name') : $('code')).focus();
   token = code ? store.get(`seat-${code}`) : ''; if (token) link.open(); else void myGames().then(g => { $('mine').innerHTML = gameList(words, g); }, () => {});

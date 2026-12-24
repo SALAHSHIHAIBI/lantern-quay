@@ -141,13 +141,19 @@ async function showEvent(e: Event, v: View, before: View | null, row: number) {
     default: await wait(1300);
   }
 }
+/** The board puts itself together before the first turn, and goes over when somebody has had enough. The game itself knows nothing of it. */
+async function upheaval(v: View, fresh: boolean) {
+  if (!board) return; if (fresh) { if (board.open && v.moves === 0 && v.events.length) { $('skip').hidden = false; since = Date.now(); await board.open(); } return; }
+  const before = view?.room.flips ?? [], who = (v.room.flips ?? []).findIndex((n, i) => n > (before[i] ?? 0)), f = words.flip; if (who < 0 || !f || !board.flip || queue.length > 2) return;
+  const n = v.room.flips!.reduce((a, b) => a + b, 0), text = f.said[n % f.said.length].replace('{p}', nameOf(words, v.seats[who])); headline(text); feed(text); await board.flip(n);
+}
 async function pump() {
   if (busy) return; busy = true;
   while (queue.length) {
     const v = queue.shift()!;
     try {
       await design(v.design);
-      if (v.game) { const fresh = !view?.game; $('lobby').hidden = true; crew(v); if (fresh || !cash.length) cash = v.game.players.map(p => p.cash); if (fresh) { story = new Story(); view = v; fit(); } if (queue.length > 8) v.events = []; if (v.events.length) { if (view && mine(view) >= 0 && mine(view) === mine(v)) $('local').classList.add('busy'); else $('local').hidden = true; $('away').hidden = true; $('skip').hidden = false; since = Date.now(); const before = view; for (const [k, e] of v.events.entries()) await showEvent(e, v, before, k && v.events[k - 1].e === 'pay' && e.e === 'pay' ? k : 0); } }
+      if (v.game) { const fresh = !view?.game; $('lobby').hidden = true; crew(v); if (fresh || !cash.length) cash = v.game.players.map(p => p.cash); if (fresh) { story = new Story(); view = v; fit(); } if (queue.length > 8) v.events = []; await upheaval(v, fresh); if (v.events.length) { if (view && mine(view) >= 0 && mine(view) === mine(v)) $('local').classList.add('busy'); else $('local').hidden = true; $('away').hidden = true; $('skip').hidden = false; since = Date.now(); const before = view; for (const [k, e] of v.events.entries()) await showEvent(e, v, before, k && v.events[k - 1].e === 'pay' && e.e === 'pay' ? k : 0); } }
       view = v; if (!queue.length || v.events.length) render(v);
     } catch (e) { console.error(e); }
     // `idle` keeps a screen that skips, or shows less, from hurrying the others.
@@ -185,6 +191,7 @@ function away(v: View, now: number) {
   if (was && !menuOpen && $('local').hidden) focusFirst(el);
 }
 const local = new Panel($('local'), null as unknown as Words, a => view?.game && link.cmd({ c: 'act', seat: mine(view), a, moves: view.moves }), (n, x, y) => { shake(n, x, y); link.send({ m: 'hold', n, x, y }); });
+local.onflip = seat => link.cmd({ c: 'flip', seat });
 /** The dice on the board move in the hand of whoever is about to throw, here or on their phone. */
 function shake(n: number, x: number, y: number) { stir(); if (!busy && !queue.length) board?.hold(n, x, y); }
 function render(v: View) {

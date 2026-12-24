@@ -2,7 +2,7 @@
 import { BOARD, GROUPS, HOTEL, JAIL_FEE, STATION_RENT, UTILITY_MULT, groupSpaces, priceOf } from '../engine/board.ts';
 import { actor, bidding, check, deedsOf, groupOf, houseCost, interest, minBid, mortgageValue, options, ownsGroup, rent, unmortgageCost } from '../engine/engine.ts';
 import type { Action, Side, State } from '../engine/types.ts';
-import type { View } from '../table/table.ts';
+import { FLIPS, type View } from '../table/table.ts';
 import type { Words } from './contract.ts';
 import { badge, chip, colorOf, esc, nameOf, say } from './say.ts';
 import { Hand, cup } from './throw.ts';
@@ -43,6 +43,7 @@ export class Panel {
   private view: View | null = null; private seat = -1; private key = ''; private names: string[] = []; private timer = 0; private extra = '';
   /** Holds the dice when it is time to roll. */ hand: Hand;
   /** On a phone the board is one more tab. This hears whether it is the open one. */ onboard: ((on: boolean) => void) | null = null; /** Goes in the top line. */ head = '';
+  /** Throws the board over, in looks that can. */ onflip: ((seat: number) => void) | null = null;
   /** `hold` hears how hard the dice are being shaken, or -1 when they are put back. */
   constructor(root: HTMLElement, w: Words, act: (a: Action) => void, hold: (n: number, x: number, y: number) => void) {
     this.root = root; this.w = w;
@@ -78,8 +79,9 @@ export class Panel {
     const mine = actor(s) === p, tab = (t: Tab, label: string) => this.btn(`tab-${t}`, label, () => { this.tab = t; this.leaving = false; this.draw(); this.root.querySelector('.body')!.scrollTo(0, 0); }, `tab ${this.tab === t ? 'on' : ''} ${t === 'play' && mine && this.tab === 'board' ? 'call' : ''}`), end = me.out || s.phase.k === 'over', board = this.onboard ? tab('board', 'Board') : '';
     if (end && this.tab !== 'board') this.tab = 'play'; this.onboard?.(this.tab === 'board');
     const body = end ? this.play(s, p, mine) : this.tab === 'deeds' ? this.deeds(s, p) : this.tab === 'trade' ? this.trade(s, p) : this.play(s, p, mine);
+    const f = w.flip, left = FLIPS - (v.room.flips?.[p] ?? 0), rage = f && this.onflip && !end && this.tab === 'play' ? `<div class="rage">${this.btn('flip', `${esc(f.button)} <small>${esc(f.left.replace('{n}', String(left)))}</small>`, () => { this.onflip!(p); }, '', left > 0 ? null : f.left.replace('{n}', '0'))}</div>` : '';
     this.root.innerHTML = `<header class="who">${badge(w, v.seats[p].token)}<b>${esc(this.names[p])}</b><strong>${w.money(me.cash)}</strong>${this.head}</header>
-      <div class="body">${body}${this.extra}</div>${end ? (board && `<nav>${tab('play', 'Game')}${board}</nav>`) : `<nav>${tab('play', mine ? 'Your move' : 'Now')}${tab('deeds', `Deeds ${deedsOf(s, p).length}`)}${tab('trade', 'Trade')}${board}</nav>`}`;
+      <div class="body">${body}${this.extra}${rage}</div>${end ? (board && `<nav>${tab('play', 'Game')}${board}</nav>`) : `<nav>${tab('play', mine ? 'Your move' : 'Now')}${tab('deeds', `Deeds ${deedsOf(s, p).length}`)}${tab('trade', 'Trade')}${board}</nav>`}`;
     this.root.querySelector('.body')!.scrollTop = top; this.hand.show();
     if (had) (this.root.querySelector<HTMLElement>(`[data-id="${focus}"]:not(:disabled)`) ?? this.root.querySelector<HTMLElement>('.body button.main:not(:disabled),.body button:not(:disabled),nav button'))?.focus({ preventScroll: true });
   }
