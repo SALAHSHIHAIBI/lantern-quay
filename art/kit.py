@@ -188,6 +188,7 @@ def bind(o, arm, weights):
         for i in np.nonzero(w[:, k])[0]: g.add([int(i)], float(w[i, k]), 'REPLACE')
     m = o.modifiers.new('rig', 'ARMATURE'); m.object = arm; o.parent = arm
 
-def save(objs, path=OUT, quality=80):
-    only(*objs); bpy.ops.export_scene.gltf(filepath=os.path.abspath(path), export_format='GLB', use_selection=True, export_image_format='WEBP', export_image_quality=quality, export_yup=True, export_apply=False, export_skins=True, export_animations=False, export_tangents=False, export_attributes=False, export_vertex_color='NONE', export_meshopt_compression_enable=True)
+def save(objs, path=OUT, quality=80, tight=True):
+    if tight and os.environ.get('LOOSE'): save(objs, os.environ['LOOSE'], quality, False) # one that needs no decoder
+    only(*objs); bpy.ops.export_scene.gltf(filepath=os.path.abspath(path), export_format='GLB', use_selection=True, export_image_format='WEBP', export_image_quality=quality, export_yup=True, export_apply=False, export_skins=True, export_animations=False, export_tangents=False, export_attributes=False, export_vertex_color='NONE', export_meshopt_compression_enable=tight)
     print('SAVED', path, os.path.getsize(path) // 1024, 'KB', sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objs if o.type == 'MESH'), 'triangles')

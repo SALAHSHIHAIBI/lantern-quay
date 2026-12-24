@@ -8,7 +8,7 @@ import mill from './models/mill.glb';
 
 const FILES = { goose, mill }, got = new Map<string, Promise<Object3D>>(), loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 export type Name = keyof typeof FILES;
-export const load = (n: Name) => got.get(n) ?? got.set(n, loader.loadAsync(FILES[n]).then(g => { g.scene.traverse(o => { const m = o as Mesh; if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; } }); g.scene.updateMatrixWorld(true); return g.scene; })).get(n)!;
+export const load = (n: Name) => got.get(n) ?? got.set(n, loader.loadAsync(FILES[n]).then(g => { g.scene.traverse(o => { const m = o as Mesh; if (m.isMesh) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; } }); g.scene.updateMatrixWorld(true); return g.scene; }).catch(e => { got.delete(n); throw e; /* so the next try asks again */ })).get(n)!;
 
 /** A creature with bones. `turn` bends a bone about the creature's own axes (x ahead, y up, z to its right), whatever way the bone was made. */
 export class Puppet {

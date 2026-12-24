@@ -39,4 +39,11 @@ test('Manchester brings its own characters, and each does something when tapped'
   assert.deepEqual(seen, ['Queenie Hive', 'Cornelius Brook', 'Our Kid', 'Brenda Brew', 'Barry Barm', 'The Gander', 'Wheeler Dealer', 'Vinyl Val']); await ph.screenshot({ path: 'test-results/manchester-phone.png' });
   await tv.waitForTimeout(1500); await tv.screenshot({ path: 'test-results/manchester-lineup.png' }); await pc.close(); await tv.context().close();
 });
+test('people pick between the two Manchesters, and only the Blender one fetches models', async () => {
+  const p = hear(await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage()), models: string[] = []; p.on('request', r => { if (r.url().includes('.glb')) models.push(new URL(r.url()).pathname); });
+  await p.goto(t.url); await p.click('[data-m=host]'); await p.waitForSelector('[data-k=d-manchester-blender]'); assert.equal(await p.locator('[data-k=d-manchester-blender]').innerText(), 'Manchester Blender');
+  const pick = async (d: string) => { await p.click(`[data-k=d-${d}]`); await until(`${d} is picked`, async () => (await state(p)).design === d && await p.locator(`[data-k=d-${d}].on`).count() === 1); await p.waitForTimeout(1500); };
+  await pick('manchester'); assert.deepEqual(models, [], 'the first Manchester stays as light as it was'); await pick('manchester-blender'); assert.ok(models.length > 0, 'the models come when they are wanted'); assert.equal(new Set(models).size, models.length, 'each once');
+  const n = models.length; await pick('manchester'); assert.equal(models.length, n); await p.screenshot({ path: 'test-results/manchester-choice.png' }); await p.context().close();
+});
 test('nothing went wrong on any page', () => assert.deepEqual(errors, []));
