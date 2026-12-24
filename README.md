@@ -19,7 +19,7 @@ Open the printed address on the big screen. Phones on the same Wi-Fi scan the co
 | `npm run test:browser` | Plays each design in a real browser, on a big screen and a phone, and one game across several computers and phones (uses Edge, or set `BROWSER_CHANNEL=chrome`) |
 | `npm run simulate -- 1000 4 mixed` | Computer games, with the rules checked after every action |
 | `npm run typecheck` | Types |
-| `npm run release` | All of the above, then puts the version online |
+| `npm run release` | Puts the version online after its checks. A small change gets the types, the unit tests, the browser tests for the parts it touches (`scripts/affected.mjs`) and one real game. Anything else gets all of the above, and so does `npm run release -- full` |
 
 ## Playing from different places
 

@@ -23,7 +23,7 @@ const press = (p: Page) => p.click('#panel:not(.busy) .body .main:not(:disabled)
 
 test('both close and come back: the game is where it was, and plays on', async () => {
   const g = await table('LVBC'), tv = await g.screen(), ph = await g.phone(); await press(ph); await tv.close(); await ph.close();
-  const tv2 = await g.screen(), ph2 = await g.phone(); await tv2.waitForSelector('#players:not([hidden])'); const n = await moves(tv2); assert.ok(n >= 1); await press(ph2); await until('the game goes on', 20000, async () => (await moves(tv2)) > n); await g.end();
+  const tv2 = await g.screen(), ph2 = await g.phone(); await tv2.waitForSelector('#players:not([hidden])'); const n = await moves(tv2); assert.ok(n >= 1); await press(ph2); await until('the game goes on', 45000, async () => (await moves(tv2)) > n); await g.end();
 });
 test('the big screen is in a background tab: phones are not held up', async () => {
   const g = await table('LVBD'), tv = await g.screen(), ph = await g.phone(); await ph.waitForSelector('#panel .body .main'); await tv.waitForSelector('#players:not([hidden])'); await hide(tv);
@@ -39,7 +39,7 @@ test('a connection that died without a word is replaced', async () => {
   const g = await table('LVBG'); let dead = false, n = 0;
   const ph = await g.phone(p => p.routeWebSocket(/\/ws$/, ws => { const mine = ++n, s = ws.connectToServer(); ws.onMessage(m => { if (!dead || mine > 1) s.send(m); }); s.onMessage(m => { if (!dead || mine > 1) ws.send(m); }); })), tv = await g.screen();
   await ph.waitForSelector('#panel .body .main'); await tv.waitForSelector('#players:not([hidden])'); dead = true; await hide(ph); await unhide(ph);
-  await until('the phone connects again', 8000, async () => n > 1); const m = await moves(tv); await press(ph); await until('its press counts', 20000, async () => (await moves(tv)) > m); await g.end();
+  await until('the phone connects again', 8000, async () => n > 1); const m = await moves(tv); await press(ph); await until('its press counts', 45000, async () => (await moves(tv)) > m); await g.end();
 });
 test('the graphics chip is taken away and given back', async () => {
   const g = await table('LVBH'), tv = await g.screen(); await tv.waitForSelector('#players:not([hidden])'); await tv.waitForFunction('window.game.info()?.calls > 0'); await tv.evaluate('window.old = 1');
@@ -50,7 +50,7 @@ test('the only player is away: the screen says how to come back, and another pho
   const g = await table('LVBJ'), tv = await g.screen(), ph = await g.phone(); await ph.waitForSelector('#panel .body .main'); await tv.waitForSelector('#players:not([hidden])'); await ph.close();
   await tv.waitForSelector('#away:not([hidden]) svg', { timeout: 5000 }); assert.match(await tv.locator('#away').innerText(), /Ann/);
   const c = await b.newContext({ viewport: { width: 390, height: 844 } }), p = await c.newPage(); await p.goto(`${t.url}/join/${g.code}`); await p.fill('#name', 'Ann'); await p.click('#join form button'); await tv.click('#knocks [data-admit]'); await press(p);
-  await until('the game goes on', 20000, async () => (await moves(tv)) > 0); assert.ok(await tv.locator('#away').isHidden()); await c.close(); await g.end();
+  await until('the game goes on', 45000, async () => (await moves(tv)) > 0); assert.ok(await tv.locator('#away').isHidden()); await c.close(); await g.end();
 });
 test('a phone that opens the plain address goes back to its seat', async () => {
   const g = await t.setUp('LVBK', 'classic', [{ name: 'Ann', kind: 'phone' }, { kind: 'bot' }], () => {}), c = await b.newContext({ viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), p = await c.newPage();

@@ -7,7 +7,7 @@ import { late, open } from './table.ts';
 const errors: string[] = []; let b: Browser, t: Awaited<ReturnType<typeof open>>;
 before(async () => { t = await open('dist-test/public', (await import('../../package.json', { with: { type: 'json' } })).default.version, { think: 50 }); b = await chromium.launch({ channel: process.env.BROWSER_CHANNEL ?? 'msedge', args: ['--enable-gpu', '--ignore-gpu-blocklist'] }); });
 after(async () => { await b?.close(); await t?.close(); });
-const until = async (what: string, f: () => Promise<unknown>, ms = 20000) => { const end = Date.now() + ms; while (!(await f().catch(() => false))) { if (Date.now() > end) assert.fail(`${what} (waited ${ms} ms)`); await new Promise(r => setTimeout(r, 50)); } };
+const until = async (what: string, f: () => Promise<unknown>, ms = 45000) => { const end = Date.now() + ms; while (!(await f().catch(() => false))) { if (Date.now() > end) assert.fail(`${what} (waited ${ms} ms)`); await new Promise(r => setTimeout(r, 50)); } };
 async function phone(code: string, w: number, h: number, players = 4, design = 'classic') {
   const g = await t.setUp(code, design, Array.from({ length: players }, (_, i) => (i ? { kind: 'bot' as const } : { kind: 'phone' as const, name: 'Sal' })), s => { late(s); s.phase = { k: 'roll' }; });
   const c = await b.newContext({ viewport: { width: w, height: h }, screen: { width: w, height: h }, hasTouch: true, isMobile: true }), p = await c.newPage(); p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });

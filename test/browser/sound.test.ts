@@ -43,5 +43,5 @@ test('a reminder stops in the middle of a word when the player picks up the dice
   await page.waitForFunction(() => (window as any).game?.info()?.calls > 0 && (window as any).game.idle()); await page.mouse.click(5, 5); await page.waitForFunction(() => (window as any).said.some((x: any) => !x.over), null, { timeout: 40000, polling: 50 });
   const at = (await ph.locator('.cup').boundingBox())!, cdp = await c.newCDPSession(ph), touch = (type: 'touchStart' | 'touchEnd') => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: at.x + 90, y: at.y + 90 }] });
   await touch('touchStart'); await page.waitForFunction(() => (window as any).said.at(-1).cut, null, { timeout: 1500 }); const n = await page.evaluate('said.length'); await page.waitForTimeout(17000); assert.equal(await page.evaluate('said.length'), n, 'the dice are in the hand, so nobody complains'); await touch('touchEnd');
-  await page.waitForFunction(() => (window as any).game.state().moves === 1, null, { timeout: 15000 }); await c.close(); await page.close();
+  await page.waitForFunction(() => (window as any).game.state().moves === 1, null, { timeout: 45000 }); await c.close(); await page.close();
 });

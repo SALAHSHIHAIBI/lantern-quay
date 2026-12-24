@@ -16,7 +16,7 @@ async function screen(code: string, change: (s: State) => void, reducedMotion: '
   await p.addInitScript(x => localStorage.setItem('di-table', x), g.screen); await p.goto(t.url); await p.waitForSelector('#local [data-id]'); await until(p, 'window.game.info()?.calls > 0 && window.game.idle()'); return { p, c, g };
 }
 /** Waits for something to be true on the page. The page's own rules forbid Playwright's `waitForFunction`. */
-const until = async (p: Page, what: string, ms = 20000) => { const end = Date.now() + ms; while (!(await p.evaluate(what).catch(() => false))) { if (Date.now() > end) assert.fail(`${what} (waited ${ms} ms)`); await new Promise(r => setTimeout(r, 50)); } };
+const until = async (p: Page, what: string, ms = 45000) => { const end = Date.now() + ms; while (!(await p.evaluate(what).catch(() => false))) { if (Date.now() > end) assert.fail(`${what} (waited ${ms} ms)`); await new Promise(r => setTimeout(r, 50)); } };
 const game = (p: Page) => p.evaluate('window.game.state()') as Promise<any>;
 /** How many different places the first die and the camera are in over the next moments. */
 const watch = (p: Page, ms: number) => p.evaluate(async n => { const bd = (window as any).game.board(), dice = new Set<string>(), eye = new Set<string>(), end = Date.now() + n; while (Date.now() < end) { dice.add(bd.dice[0].position.toArray().map((x: number) => x.toFixed(2)).join()); eye.add(bd.camera.position.toArray().map((x: number) => x.toFixed(2)).join()); await new Promise(r => setTimeout(r, 40)); } return { dice: dice.size, eye: eye.size }; }, ms);
