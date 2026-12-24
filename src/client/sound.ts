@@ -10,7 +10,7 @@ export type Part = (typeof PARTS)[number];
 const GAIN: Record<Level, number> = { off: 0, low: 0.3, medium: 0.6, high: 1 }, LOUD: Record<Part, number> = { music: 0.35, effects: 1, voices: 1.6 };
 const FIRST: Record<Part, Level> = { music: 'low', effects: 'medium', voices: 'medium' };
 
-const NONE: Sounds = {};
+const NONE: Sounds = {}, ALL = '*';
 let ctx: AudioContext | null = null, notes: Words['sounds'] | null = null, files: Sounds = NONE, music: { stop(): void } | null = null, talk: AudioBufferSourceNode | null = null, wanted = false, turn = 0;
 let out: GainNode, duck: GainNode; const bus = {} as Record<Part, GainNode>, loaded = new Map<string, Promise<AudioBuffer | null>>();
 /** Only the screen that opened the table plays music and talks by itself. Several screens can stand in one room. */
@@ -23,6 +23,11 @@ export const sound = {
   level: levelOf,
   /** The next louder setting, and off after the loudest. */
   next(p: Part) { store.set(`vol-${p}`, LEVELS[(LEVELS.indexOf(levelOf(p)) + 1) % LEVELS.length]); mix(); },
+  get songs() { return files.music ?? []; },
+  /** The song that repeats, or null when all of them play in turn. */
+  get song() { const name = store.get('song'); return name === ALL ? null : sound.songs.find(s => s.name === name) ?? sound.songs[0] ?? null; },
+  /** Choosing one also turns the music up when it was off. */
+  choose(name: string | null) { store.set('song', name ?? ALL); if (levelOf('music') === 'off') store.set('vol-music', 'low'); stopMusic(); mix(); },
   has: (p: Part) => p === 'effects' || !!(p === 'music' ? files.music?.length : files.talk),
 };
 function mix() {
@@ -65,14 +70,14 @@ export function play(name: SoundName | TouchName, vol = 1) {
 /** Music plays while there is a table to play at. */
 export function playMusic(yes: boolean) { wanted = yes; if (yes) startMusic(); else stopMusic(); }
 function stopMusic() { music?.stop(); music = null; }
-function startMusic(k = Number(store.get('track')) || 0) {
-  const list = files.music ?? []; if (levelOf('music') === 'off' || !sound.on) { stopMusic(); return; } if (music || !ctx || !list.length) return;
+function startMusic(k = 0) {
+  const only = sound.song, list = only ? [only] : sound.songs; if (levelOf('music') === 'off' || !sound.on) { stopMusic(); return; } if (music || !ctx || !list.length) return;
   const { file } = list[k % list.length]; let over = false, now: ReturnType<typeof start> | null = null;
   music = { stop() { over = true; if (now) { now.g.gain.setTargetAtTime(0, ctx!.currentTime, 0.4); now.s.stop(ctx!.currentTime + 2); } } };
   void load(file).then(b => {
     loaded.delete(file); // a decoded track is large, so only the one that plays is kept
     if (over) return; if (!b) { music = null; return; }
-    now = start(b, bus.music, 1); store.set('track', String(k % list.length));
+    now = start(b, bus.music, 1);
     now.s.onended = () => { if (over) return; music = null; if (wanted) startMusic(k + 1); };
   });
 }

@@ -1,10 +1,17 @@
 # Where these sounds come from
 
-All of them are free for any use, with no credit needed (CC0).
+All of them are free for any use. The songs marked CC BY need a credit, which Settings, Song in the menu shows from `music` in `../sounds.ts`. Everything else is CC0 and needs none.
 
 | Files | Source |
 |---|---|
 | heist | "Patron Saint of Heists" by Bryan Teoh, FreePD |
+| lofi | "Study and Relax" by Kevin MacLeod, FreePD |
+| souci | "Sans Souci" by Reynold Philipsek, live at Barbes 2008, Free Music Archive, CC BY 4.0 |
+| planta | "Planta Baja" by Tres Tristes Tangos, Free Music Archive, CC BY 4.0 |
+| oliver | "Blues for Oliver" by Benny Golbin, Free Music Archive, CC BY 4.0 |
+| strange | "Strange Italian Song" by Juanitos, Free Music Archive, CC BY 2.0 |
+| eye | "Private Eye" by Kevin MacLeod, Free Music Archive, CC BY 3.0 |
+| countdown | "Reverse Countdown" by Cosmic Analog Ensemble, Free Music Archive, CC BY 4.0 |
 | shake1, shake2, shake3, throw, throw2, card, door | Kenney (kenney.nl), by way of the jinglescript-sfx collection |
 | step1, step2, step3, step4 | Freesound 119914 by ftpalad |
 | notes | Freesound 382654 by bbrocer |
@@ -14,3 +21,5 @@ All of them are free for any use, with no credit needed (CC0).
 | cheer | Freesound 432333 by jentlemen |
 | house | Freesound 146977 by JWMalahy and 406278 by Anthousai, mixed |
 | clang | Freesound 214232 by kd_jack, recorded in a prison |
+
+The longer songs are cut to under four minutes and fade out. All but heist were made equally loud.

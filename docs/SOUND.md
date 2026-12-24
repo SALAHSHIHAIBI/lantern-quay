@@ -1,6 +1,6 @@
 # Where sound plugs in
 
-Sound belongs to a design. Its `sounds.ts` lists recordings for the moments below, music, and what commentators say. All of it is optional: a moment without a recording plays the short notes in `words.ts`. `src/client/sound.ts` plays everything through three volumes: music, effects and voices. Settings in the menu changes them, and each browser remembers its own. Where every recording comes from is in `src/designs/classic/audio/SOURCES.md` and `src/designs/classic/talk/README.md`.
+Sound belongs to a design. Its `sounds.ts` lists recordings for the moments below, music, and what commentators say. All of it is optional: a moment without a recording plays the short notes in `words.ts`. `src/client/sound.ts` plays everything through three volumes: music, effects and voices. Settings in the menu changes them, and each browser remembers its own. `music` lists the songs: the first plays until someone chooses another under Settings, Song, where their credits are shown too. The chosen song repeats, or all of them play in turn. Only the song that plays is fetched. Where every recording comes from is in `src/designs/classic/audio/SOURCES.md` and `src/designs/classic/talk/README.md`.
 
 ## Moments with a sound
 

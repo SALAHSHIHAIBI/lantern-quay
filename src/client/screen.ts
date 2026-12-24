@@ -22,7 +22,7 @@ declare const VERSION: string;
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 let view: View | null = null, words: Words, board: Stage | null = null, invite = '', busy = false, menuOpen = false, pieces = '', recent: RecentGame[] = [], cash: number[] = [], looking: number | null = null, designs = ['classic'], noteTimer = 0;
 /** Opened the table here, joined it from here, or only watching. */
-let mode: 'host' | 'guest' | 'watch' | '' = '', table = '', token = '', name = store.get('name'), knocks: { id: number; name: string; seat: number }[] = [], pass = '', sheet: '' | 'share' | 'invite' | 'private' | 'settings' | 'game' = '';
+let mode: 'host' | 'guest' | 'watch' | '' = '', table = '', token = '', name = store.get('name'), knocks: { id: number; name: string; seat: number }[] = [], pass = '', sheet: '' | 'share' | 'invite' | 'private' | 'settings' | 'music' | 'game' = '';
 /** This page is the board inside a phone's page: only the board, who has what, and what is happening. */
 const inside = self !== top; let asleep = false, laid = false;
 const queue: View[] = [];
@@ -246,12 +246,13 @@ function endLineup() { line?.stop(); line = null; lined = ''; $('lobby').classLi
 function advise() { if (!inside && less && motion === 'reduced' && !store.get('motion')) $('tip').hidden = false; }
 const own = () => privateLink(view!.code, mode === 'host', mode === 'host' ? saved().key ?? '' : token);
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+const LICENCE = { CC0: 'https://creativecommons.org/publicdomain/zero/1.0/', 'CC BY 2.0': 'https://creativecommons.org/licenses/by/2.0/', 'CC BY 3.0': 'https://creativecommons.org/licenses/by/3.0/', 'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/' };
 function openMenu() { menuOpen = true; sheet = ''; menu(); focusFirst($('menu')); }
 function closeMenu() { menuOpen = false; $('menu').hidden = true; focusFirst(area()); }
 function menu() {
   const v = view, g = v?.game, over = g?.phase.k === 'over', el = $('menu'); if (!v) return; el.hidden = false;
   const last = over && g ? `<h2>${esc(say(words, 'e-over', { p: names(v)[(g.phase as { winner: number }).winner] }))}</h2>` : '<h2>Menu</h2>';
-  if (sheet && sheet !== 'settings' && sheet !== 'game') {
+  if (sheet && !['settings', 'music', 'game'].includes(sheet)) {
     el.innerHTML = `<div>${sheet === 'share' ? `${shareCard(pass)}<button data-m="private">Show a private link to keep</button>` : sheet === 'invite' ? linkCard('Invite friends', invite, `Friends scan this, or open the link. They are in straight away. The code is <b>${esc(v.code)}</b>.`, 'data-m="copy"') : linkCard('Your private link', own(), 'It always brings you back to your place, on any device. Keep it to yourself: whoever has it can play as you.', 'data-m="copyown"')}<button data-m="close" class="main">Done</button></div>`; return;
   }
   const seats = g && !over ? v.seats.flatMap((s, i) => (s.kind === 'bot' || g.players[i].out || !(v.host || i === v.you) ? [] : [`<button ${c({ c: 'auto', seat: i, on: !s.auto })}>${s.auto ? `Give control back to ${esc(nameOf(words, s))}` : `Let the computer play for ${esc(nameOf(words, s))}`}</button><button class="warn" data-twice="${esc(say(words, 'h-quit', { p: nameOf(words, s) }))}" ${c({ c: 'surrender', seat: i })}>Surrender for ${esc(nameOf(words, s))}</button>`])).join('') : '', plays = mode !== 'watch';
@@ -260,7 +261,11 @@ function menu() {
   if (sheet === 'settings') {
     const row = (m: string, name: string, now: string, more = '') => `<button data-m="${m}" ${more} class="set"><span>${name}</span><b>${now}</b></button>`;
     const part: Record<Part, string> = { music: 'Music', effects: 'Sound effects', voices: 'Commentators' };
-    el.innerHTML = `<div><h2>Settings</h2>${row('mute', 'Sound', sound.on ? 'On' : 'Off')}${PARTS.filter(sound.has).map(p => row('vol', part[p], cap(sound.level(p)), `data-p="${p}" ${sound.on ? '' : 'disabled'}`)).join('')}${hasSolid ? row('look', 'View', flat ? '2D' : '3D') : ''}${row('motion', 'Animations', cap(motion))}${row('full', 'Full screen', document.fullscreenElement ? 'On' : 'Off')}${v.host ? `<h3>For everyone</h3>${row('pace', 'Pace', cap(v.room.pace ?? 'relaxed'))}${row('trades', 'Agreed trades', v.room.trades === 'side' ? 'At the side' : 'Pause to show')}` : ''}${back}</div>`; return;
+    el.innerHTML = `<div><h2>Settings</h2>${row('mute', 'Sound', sound.on ? 'On' : 'Off')}${PARTS.filter(sound.has).map(p => row('vol', part[p], cap(sound.level(p)), `data-p="${p}" ${sound.on ? '' : 'disabled'}`) + (p === 'music' && sound.songs.length > 1 ? row('music', 'Song', sound.song?.name ?? 'All in turn') : '')).join('')}${hasSolid ? row('look', 'View', flat ? '2D' : '3D') : ''}${row('motion', 'Animations', cap(motion))}${row('full', 'Full screen', document.fullscreenElement ? 'On' : 'Off')}${v.host ? `<h3>For everyone</h3>${row('pace', 'Pace', cap(v.room.pace ?? 'relaxed'))}${row('trades', 'Agreed trades', v.room.trades === 'side' ? 'At the side' : 'Pause to show')}` : ''}${back}</div>`; return;
+  }
+  if (sheet === 'music') {
+    const now = sound.song, one = (name: string, label: string, about: string, on: boolean) => `<button data-m="song" data-song="${esc(name)}" aria-pressed="${on}" class="set"><span>${esc(label)}</span><small>${esc(about)}</small></button>`, away = (to: string, text: string) => `<a href="${esc(to)}" target="_blank" rel="noopener">${esc(text)}</a>`;
+    el.innerHTML = `<div><h2>Song</h2>${sound.songs.map(s => one(s.name, s.name, s.about, s === now)).join('')}${one('', 'All in turn', 'One after another', !now)}${back}<h3>Credits</h3><small class="credits">${sound.songs.map(s => `${away(s.from, s.name)} by ${esc(s.by)}, ${away(LICENCE[s.licence], s.licence)}`).join('<br>')}<br>Some are shortened, and their loudness is evened out.</small></div>`; return;
   }
   if (sheet === 'game') { el.innerHTML = `<div><h2>Players and game</h2>${seats}${host ? '<h3>For everyone</h3><button data-m="restart">Restart with the same players</button><button class="warn" data-m="end">Stop this game</button><small>A stopped game can be picked up again for a day.</small>' : ''}${back}</div>`; return; }
   el.innerHTML = `<div>${last}${over && v.host ? `<button class="main" ${c({ c: 'restart' })}>Play again</button><button ${c({ c: 'lobby' })}>Change players</button>` : ''}<button data-m="close" class="${over && v.host ? '' : 'main'}">${over ? 'Look at the board' : g ? 'Keep playing' : 'Close'}</button>${host && mode === 'host' && !v.room.paused ? `<button ${c({ c: 'pause' })}>Pause the game</button>` : ''}<button data-m="invite">Invite friends</button>${plays ? '<button data-m="share">Use another device too</button>' : ''}<button data-m="settings">Settings</button>${seats || host ? '<button data-m="game">Players and game</button>' : ''}<button data-m="leave">Go to the start page</button><p>Table <b>${esc(v.code)}</b>, version ${VERSION}</p></div>`;
@@ -315,8 +320,9 @@ document.addEventListener('click', e => {
   else if (m === 'copy') navigator.clipboard.writeText(invite).then(() => note('Link copied. Send it to your friends'), () => note(invite, true));
   else if (m === 'share') link.send({ m: 'share', secret: mode === 'host' ? saved().key ?? '' : token, name });
   else if (m === 'leave') { store.set('table', ''); go('/'); }
-  else if (m === 'back') { sheet = ''; menu(); focusFirst($('menu')); }
-  else if (m === 'private' || m === 'invite' || m === 'settings' || m === 'game') { sheet = m; menu(); focusFirst($('menu')); }
+  else if (m === 'song') { sound.choose(b.dataset.song || null); menu(); $('menu').querySelector<HTMLElement>('[aria-pressed=true]')?.focus(); }
+  else if (m === 'back') { sheet = sheet === 'music' ? 'settings' : ''; menu(); focusFirst($('menu')); }
+  else if (m === 'private' || m === 'invite' || m === 'settings' || m === 'music' || m === 'game') { sheet = m; menu(); focusFirst($('menu')); }
   else if (m === 'copyown') navigator.clipboard.writeText(own()).then(() => note('Private link copied'), () => note('Copying is not possible in this browser'));
   else if (m === 'earlier') { earlier = !earlier; lobby(view!); } else if (m === 'home') go('/'); else if (m === 'host') { store.set('table', ''); open('host'); } else if (m === 'watch') open('watch');
 });

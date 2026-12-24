@@ -45,7 +45,7 @@ html, body { height: 100%; overflow: hidden; } #board { position: fixed; inset: 
 .narrow #lobby .seats { grid-template-columns: 1fr; } .narrow .foot { flex-direction: column; align-items: stretch; } .narrow .go button:last-child { flex: 1; } .narrow .top { padding: 4.4rem 1rem .8rem; } .narrow .top h1 { font-size: 2.2rem; } .narrow #lobby.choosing { padding: 0; gap: 0; }
 /* The game has an Animations setting of its own. Only `off` stops everything. */
 .still *, .still *::before, .still *::after { transition: none !important; animation: none !important; }
-#menu .set { display: flex; justify-content: space-between; align-items: center; text-align: left; } #menu .set b { color: var(--main); } #menu h3 { margin-top: .4rem; font-size: 1.15rem; } #menu p { text-align: center; }
+#menu .set { display: flex; justify-content: space-between; align-items: center; text-align: left; } #menu .set b { color: var(--main); } #menu [aria-pressed=true] { outline: .18rem solid var(--main); outline-offset: -.18rem; } #menu .credits { line-height: 1.6; } #menu .credits a { color: inherit; } #menu h3 { margin-top: .4rem; font-size: 1.15rem; } #menu p { text-align: center; }
 /* The board inside a phone's page: who has what along the top, one line that says what happens, and the board. */
 .inside :is(#menubtn, #local, #away, #feed, #room, #knocks, #lobby, #tip, #menu, #pick, #shade) { display: none !important; }
 .inside #players { left: .5rem; right: .5rem; top: max(.5rem, env(safe-area-inset-top)); width: auto; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .35rem; } .inside #players > div { grid-template-columns: auto 1fr; padding: .3rem .4rem; column-gap: .35rem; border-left-width: 0; } .inside #players :is(small, span) { display: none; }
