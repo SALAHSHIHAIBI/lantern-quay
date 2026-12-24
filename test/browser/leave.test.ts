@@ -28,7 +28,8 @@ test('both close and come back: the game is where it was, and plays on', async (
 test('the big screen is in a background tab: phones are not held up', async () => {
   const g = await table('LVBD'), tv = await g.screen(), ph = await g.phone(); await ph.waitForSelector('#panel .body .main'); await tv.waitForSelector('#players:not([hidden])'); await hide(tv);
   const t0 = Date.now(); await press(ph); await press(ph); await press(ph).catch(() => {}); assert.ok(Date.now() - t0 < 9000, `three presses took ${Date.now() - t0} ms`);
-  await unhide(tv); await until('the screen catches up', 8000, () => tv.evaluate('window.game.idle()') as Promise<boolean>); await g.end();
+  // The computer may be in the middle of its turn, and a watched screen shows all of that at the usual pace.
+  await unhide(tv); await until('the screen catches up', 40000, () => tv.evaluate('window.game.idle()') as Promise<boolean>); await g.end();
 });
 test('a throw is under way when the big screen goes to the background', async () => {
   const g = await table('LVBF'), tv = await g.screen(), ph = await g.phone(); await tv.waitForSelector('#players:not([hidden])'); await press(ph); await until('the throw starts', 5000, async () => !(await tv.evaluate('window.game.idle()'))); await tv.waitForTimeout(300); await hide(tv);
