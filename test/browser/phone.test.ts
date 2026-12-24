@@ -31,7 +31,9 @@ test('roll, look, and go back in the middle of it: the controls answer at once',
   const { p, c, board } = await phone('PHNK', 390, 750); await p.click('[data-id=tab-board]'); await idle(board); assert.match((await p.locator('[data-id=tab-play]').getAttribute('class'))!, /call/); await p.click('[data-id=tab-play]');
   await p.click('[data-id=roll]'); await p.click('[data-id=tab-board]'); await p.waitForTimeout(500);
   // The phone's own Back button returns to the controls and stays in the game.
-  await p.goBack(); assert.ok(await p.locator('#map').isHidden()); assert.match(p.url(), /join\/PHNK$/); await until('the roll is over', async () => !(await p.locator('.cup').count()) && !(await p.locator('#panel.busy').count()), 3000);
+  await p.goBack(); assert.ok(await p.locator('#map').isHidden()); assert.match(p.url(), /join\/PHNK$/); const says = () => p.locator('#panel h2').first().innerText();
+  // One roll in six is a double, and then the dice are there again.
+  await until('the roll is over', async () => !(await p.locator('#panel.busy').count()) && (!(await p.locator('.cup').count()) || /double/.test(await says())), 3000);
   for (let k = 0; k < 6; k++) { await p.click('[data-id=tab-board]'); await p.click('[data-id=tab-deeds]'); } assert.ok(await p.locator('#map').isHidden()); assert.match((await p.locator('[data-id=tab-deeds]').getAttribute('class'))!, /on/);
   await p.click('[data-id=tab-board]'); await idle(board); await p.setViewportSize({ width: 750, height: 390 }); await p.waitForTimeout(1500); await p.screenshot({ path: 'test-results/phone-turned.png' }); const seen = await board().evaluate(() => { const bd = (window as any).game.board(), v = bd.pieces[(window as any).game.state().game.turn].position.clone().project(bd.camera); return Math.max(Math.abs(v.x), Math.abs(v.y)); }); assert.ok(seen < 1, `whoever is moving is in view (${seen})`); await c.close();
 });
