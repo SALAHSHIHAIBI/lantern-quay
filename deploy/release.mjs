@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { affected } from '../scripts/affected.mjs';
+import { check } from '../scripts/private.mjs';
 
 const site = JSON.parse(readFileSync('deploy/private.json', 'utf8')), { version } = JSON.parse(readFileSync('package.json', 'utf8')), tag = `v${version}`;
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { stdio: 'inherit', ...opts }), read = (cmd, ...args) => execFileSync(cmd, args, { encoding: 'utf8' }).trim();
@@ -17,6 +18,7 @@ const server = (...args) => run('wsl.exe', ['-d', site.distro, '-u', 'root', '--
 if (process.argv[2] === 'back') { server('back'); process.exit(0); }
 if (read('git', 'status', '--porcelain')) throw new Error('Commit your changes first.');
 if (read('git', 'branch', '--show-current') !== 'main') throw new Error('Releases are made from main.');
+check();
 if (read('git', 'tag', '-l', tag)) throw new Error(`${tag} has been released already. Raise the version in package.json.`);
 
 // What changed since the last version that went online decides how much has to be tested.

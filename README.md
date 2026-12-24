@@ -20,6 +20,7 @@ Open the printed address on the big screen. Phones on the same Wi-Fi scan the co
 | `npm run simulate -- 1000 4 mixed` | Computer games, with the rules checked after every action |
 | `npm run typecheck` | Types |
 | `npm run release` | Puts the version online after its checks. A small change gets the types, the unit tests, the browser tests for the parts it touches (`scripts/affected.mjs`) and one real game. Anything else gets all of the above, and so does `npm run release -- full` |
+| `node scripts/private.mjs install` | Run once in every new copy: git then refuses a commit or push with somebody's own email address in it |
 
 ## Playing from different places
 

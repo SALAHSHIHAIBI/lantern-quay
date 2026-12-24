@@ -1,7 +1,7 @@
 // Which browser tests a change needs. A small change that only touches parts listed here gets a quick check.
 // Anything else (the rules, the table, the server, joining, saved games, or a file nobody listed) gets the full one.
 const PARTS = [
-  [/^(docs\/.*|.*\.md|test\/[^/]+\.test\.ts|deploy\/release\.mjs|scripts\/(affected|browser)\.mjs)$/, ''], // not in the game, or covered by the unit tests
+  [/^(docs\/.*|.*\.md|test\/[^/]+\.test\.ts|deploy\/release\.mjs|scripts\/(affected|browser|private)\.mjs)$/, ''], // not in the game, or covered by the unit tests
   [/^src\/client\/three\/walk\.ts$/, 'play show'],
   [/^src\/client\/three\/(dice|held|toss)\.ts$/, 'play throw'],
   [/^src\/client\/(three\/cast|pick)\.ts$/, 'cast'],
