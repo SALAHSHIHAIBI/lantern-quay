@@ -335,8 +335,8 @@ export class Table3D implements Stage {
     try { await this.run(6800, t => { x.up.open(t); if (wide) { const e = ease(MathUtils.clamp((t - 0.05) / 0.87, 0, 1)); this.goal = from.map((v, i) => mix(v, to[i], e)) as View; this.cur = [...this.goal]; this.vel = [0, 0, 0, 0, 0]; } }); } finally { x.end(); this.rest(); }
   }
   async flip(n: number) {
-    if (this.motion === 'off' || this.jumping || this.lost || document.hidden) return; this.flips = n; const x = this.loose(); if (!x) return; const calm = this.motion !== 'full', ms = calm ? 1300 : 5200; this.shot(0, 0, 0, 1.16);
-    let home = false; try { await this.run(ms, t => { x.up.flip(t, ms / 1000, calm); if (t > 0.6 && !home) { home = true; this.rest(); } }); } finally { x.end(); this.rest(); }
+    if (this.motion === 'off' || this.jumping || this.lost || document.hidden) return; this.flips = n; const x = this.loose(); if (!x) return; const calm = this.motion !== 'full', ms = calm ? 1300 : 5200; this.shot(0, -2.5, 0.3, 1.55);
+    let home = false; try { await this.run(ms, t => { x.up.flip(t, ms / 1000, calm); if (t > 0.5 && !home) { home = true; this.rest(); } }); } finally { x.end(); this.rest(); }
   }
   highlight(space: number | null) { this.glow.visible = space !== null; if (space !== null) { const a = this.look.area(space); this.glow.position.set(a.x, a.y + 0.016, a.z); this.glow.rotation.y = a.turn; this.glow.scale.set(a.w, 1, a.d); } this.touch(); }
   pick(x: number, y: number): number | null {

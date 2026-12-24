@@ -143,9 +143,9 @@ async function showEvent(e: Event, v: View, before: View | null, row: number) {
 }
 /** The board puts itself together before the first turn, and goes over when somebody has had enough. The game itself knows nothing of it. */
 async function upheaval(v: View, fresh: boolean) {
-  if (!board) return; if (fresh) { if (board.open && v.moves === 0 && v.events.length) { $('skip').hidden = false; since = Date.now(); await board.open(); } return; }
+  if (!board) return; if (v.moves === 0 && v.events.length) { if (!fresh) board.sync(v.game!, -1); if (board.open) { $('skip').hidden = false; since = Date.now(); await board.open(); } return; } if (fresh) return;
   const before = view?.room.flips ?? [], who = (v.room.flips ?? []).findIndex((n, i) => n > (before[i] ?? 0)), f = words.flip; if (who < 0 || !f || !board.flip || queue.length > 2) return;
-  const n = v.room.flips!.reduce((a, b) => a + b, 0), text = f.said[n % f.said.length].replace('{p}', nameOf(words, v.seats[who])); headline(text); feed(text); await board.flip(n);
+  const n = v.room.flips!.reduce((a, b) => a + b, 0), text = f.said[n % f.said.length].replace('{p}', nameOf(words, v.seats[who])); headline(text); feed(text); $('skip').hidden = false; since = Date.now(); await board.flip(n);
 }
 async function pump() {
   if (busy) return; busy = true;

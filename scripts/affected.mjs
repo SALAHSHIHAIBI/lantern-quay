@@ -5,7 +5,8 @@ const PARTS = [
   [/^src\/client\/three\/walk\.ts$/, 'play show'],
   [/^src\/client\/three\/(dice|held|toss)\.ts$/, 'play throw'],
   [/^src\/client\/(three\/cast|pick)\.ts$/, 'cast'],
-  [/^src\/client\/three\//, 'play show throw phone'],
+  [/^src\/client\/three\/apart\.ts$/, 'flip'],
+  [/^src\/client\/three\//, 'play show throw phone flip'],
   [/^src\/client\/(throw|loose|input)\.ts$/, 'throw phone'],
   [/^src\/client\/(sound|story)\.ts$/, 'sound'],
   [/^src\/client\/panel\.ts$/, 'bid phone play'],
@@ -13,7 +14,7 @@ const PARTS = [
   [/^src\/designs\/[^/]+\/(talk\/|audio\/|(talk|adults)\.ts$|sounds\.ts$)/, 'sound'],
   [/^src\/designs\/[^/]+\/cast\.ts$/, 'cast'],
   [/^src\/designs\/[^/]+\/words\.ts$/, 'play'],
-  [/^src\/designs\/[^/]+\//, 'play show cast'],
+  [/^src\/designs\/[^/]+\//, 'play show cast flip'],
 ];
 /** The names of the browser tests to run, or why everything has to be tested. */
 export function affected(files) {

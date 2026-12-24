@@ -42,7 +42,7 @@ export class Upheaval {
   flip(t: number, sec: number, calm = false) {
     if (t >= 1) { this.lay(0, 0); this.see.life(1); for (const x of this.things) this.put(x, NONE, this.q.identity(), 1, 1); return; }
     if (calm) { const y = 0.5 * Math.abs(Math.sin(t * PI * 2)) * (1 - t); this.lay(y, 0); for (const [i, x] of this.things.entries()) this.put(x, this.v.set(0, y * (1.3 + luck(i)), 0), this.q.identity(), 1, 1); if (t > 0.5) this.land(-1, 0.8); return; }
-    const s = unit((t - 0.07) / 0.31), tilt = (u: number) => -2 * PI * (u < 0.5 ? 2 * u * u * 0.6 + u * 0.4 : 1 - (2 * (1 - u) ** 2 * 0.6 + (1 - u) * 0.4)), lift = (u: number) => HALF * 1.2 * Math.sin(PI * u) ** 0.62, after = (t - 0.38) * 9;
+    const s = unit((t - 0.07) / 0.31), tilt = (u: number) => -2 * PI * (u < 0.5 ? 2 * u * u * 0.6 + u * 0.4 : 1 - (2 * (1 - u) ** 2 * 0.6 + (1 - u) * 0.4)), lift = (u: number) => HALF * 1.02 * Math.sin(PI * u) ** 0.55, after = (t - 0.38) * 9;
     if (t < 0.07) this.lay(0.05 * Math.abs(Math.sin(t * 180)), -0.025 * Math.abs(Math.sin(t * 90))); else if (s < 1) this.lay(lift(s), tilt(s)); else { this.lay(0.3 * Math.abs(Math.sin(after * 3)) * Math.exp(-after * 2.4), 0); this.land(-1, 1); }
     this.see.life(t < 0.09 ? 1 : ease(unit((t - 0.84) / 0.1)));
     const go = 0.07 + 0.31 * 0.13; if (t >= go) this.land(-2, 0.9);

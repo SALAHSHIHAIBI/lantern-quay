@@ -1,5 +1,5 @@
 // The solid table of the Blender look: the first Manchester's board and rules of place, with models on it, round it and in the middle of it.
-import { Group, Mesh, RepeatWrapping, SRGBColorSpace, TextureLoader, type MeshStandardMaterial, type Object3D } from 'three';
+import { Group, Mesh, RepeatWrapping, SRGBColorSpace, TextureLoader, type Material, type MeshStandardMaterial, type Object3D } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Rise, SolidLook, Words } from '../../client/contract.ts';
 import { join } from '../../client/three/parts.ts';
@@ -21,7 +21,7 @@ export async function solid(words: Words): Promise<SolidLook> {
     ...look,
     async build(scene, sharp) {
       const here = new Group(); await look.build(here as unknown as typeof scene, sharp);
-      for (const o of [...here.children]) if (o.name === 'board' || o.name === 'city') board.add(o); else if (o.name === 'stack') riders.push(o); else if (o.name === 'things') here.remove(o);
+      for (const o of [...here.children]) if (o.name === 'board' || o.name === 'city') board.add(o); else if (o.name === 'stack') riders.push(o); else if (o.name === 'things') here.remove(o); else if (o.name === 'under') { const m = (o as Mesh).material as Material, dark = m.opacity; o.onBeforeRender = () => { m.opacity = dark * Math.max(0, 1 - board.position.y / 2); }; } // it goes when the board is in the air
       // The edge of the board is a wall of real bricks.
       edge.wrapS = edge.wrapT = RepeatWrapping; edge.colorSpace = SRGBColorSpace; edge.anisotropy = 8; const wall = board.children.find(o => ((o as Mesh).geometry?.type) === 'BoxGeometry') as Mesh, uv = wall.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.91, uv.getY(i) * (i >= 8 && i < 16 ? 10 / 44 : 0.25)); (wall.material as MeshStandardMaterial).map = edge;
       const put = (n: string, x: number, size: number, turn: number, at: [number, number, number]) => pick(street.list, n, -x, size).rotateY(turn).translate(...at), left = new Mesh(mergeGeometries([put('pint', 3.6, 3, 0.4, [8.7, DESK + 0.05, -5.2]), put('brolly', 6.8, 3, -1.25, [-8.9, DESK, -2.9]), put('crisps', 5, 3, 0.5, [8.9, DESK, 0.6])])!, street.material); left.castShadow = left.receiveShadow = true;

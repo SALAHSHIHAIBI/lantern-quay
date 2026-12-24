@@ -202,3 +202,14 @@ test('joining and choosing are two steps, and the host goes from one to the othe
   assert.equal(await tv.cmd({ c: 'choose', on: false }), 'ok'); await a.until(() => !a.view.room.choosing); assert.deepEqual(tv.view.room.settled, [5]); const b = await s.link(); await join1(b, h.code, 'Ben'); await tv.cmd({ c: 'choose', on: true }); assert.equal(await tv.cmd({ c: 'start' }), 'ok');
   await a.until(() => a.view.game); assert.equal(!!a.view.room.choosing, false); assert.equal(await tv.cmd({ c: 'choose', on: true }), 'started'); await tv.cmd({ c: 'lobby' }); await a.until(() => !a.view.game); assert.equal(!!a.view.room.choosing, false); await s.app.close();
 });
+test('throwing the board over is only for show: three times each, never for somebody else, and a new game starts from none', async () => {
+  const s = await serve(), tv = await s.link(), a = await s.link(), h = await host(tv); await join1(a, h.code, 'Ann'); await tv.cmd({ c: 'addSeat', name: 'Host', pad: -1 }); assert.equal(await a.cmd({ c: 'flip', seat: 0 }), 'ok'); assert.equal(tv.view.room.flips, undefined, 'there is no board to throw yet');
+  await tv.cmd({ c: 'start' }); await a.until(() => a.view.game); const game = JSON.stringify(tv.view.game), real = Date.now; let ahead = 0; Date.now = () => real() + ahead;
+  try {
+    assert.equal(await a.cmd({ c: 'flip', seat: 1 }), 'ok'); await tv.until(() => tv.view.room.flips); assert.deepEqual(tv.view.room.flips, [1, 0], 'a phone only ever flips for its own seat'); assert.equal(await tv.cmd({ c: 'flip', seat: 0 }), 'other-seat'); assert.equal(await tv.cmd({ c: 'flip', seat: 7 }), 'no-seat');
+    await tv.cmd({ c: 'flip', seat: 1 }); assert.deepEqual(tv.view.room.flips, [1, 0], 'one at a time');
+    for (const want of [[2, 0], [3, 0], [3, 0]]) { ahead += 6000; await a.cmd({ c: 'flip', seat: 0 }); await tv.cmd({ c: 'pause' }); await tv.cmd({ c: 'resume' }); assert.deepEqual(tv.view.room.flips, want); }
+    ahead += 6000; await tv.cmd({ c: 'pause' }); await tv.cmd({ c: 'flip', seat: 1 }); assert.deepEqual(tv.view.room.flips, [3, 0], 'not while the game waits'); await tv.cmd({ c: 'resume' });
+  } finally { Date.now = real; }
+  assert.equal(JSON.stringify(tv.view.game), game); assert.equal(tv.view.moves, 0); await tv.cmd({ c: 'restart' }); assert.equal(tv.view.room.flips, undefined); await s.app.close();
+});

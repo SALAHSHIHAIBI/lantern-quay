@@ -67,7 +67,7 @@ export async function solid(words: Words, own?: Models): Promise<SolidLook & { m
       const sun = new DirectionalLight('#fff6ea', 2.3); sun.position.set(-9.5, 13, -5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 10, bottom: -10, near: 4, far: 34 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.025; sun.shadow.radius = 4; const fill = new DirectionalLight('#a9c8ee', 0.75); fill.position.set(8, 9, 12);
       middle.place.position.y = TOP + 0.03;
       const bars = join(BOARD.flatMap((b, i) => (b.kind === 'street' ? on(i, 0, -CORNER / 2 + 0.19, [tint(new RoundedBoxGeometry(0.96, CURB * 2, 0.36, 2, 0.02), words.groups[b.group].color)]) : [])), { roughness: 0.5 });
-      for (const o of [body, top, rim, bars]) o.name = 'board'; middle.place.name = 'city'; tops.name = 'mats'; things.name = 'things'; for (const o of stacks) o.name = 'stack';
+      for (const o of [body, top, rim, bars]) o.name = 'board'; middle.place.name = 'city'; tops.name = 'mats'; under.name = 'under'; things.name = 'things'; for (const o of stacks) o.name = 'stack';
       scene.add(floor, desk, under, body, top, middle.place, rim, bars, ...stacks, tops, things, sign, sun, fill, new HemisphereLight('#e6eef4', '#2c2622', 0.6));
     },
     stand: standAt, frame: [[-6.36, 0, -6.36], [6.36, 0, -6.36], [-6.36, 0, 6.36], [6.36, 0, 6.36], [-5, 0.9, -5.7], [5, 0.9, -5.7]], alive: s => middle.alive(s), gait: t => GAITS[t],
